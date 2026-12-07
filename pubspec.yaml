@@ -1,0 +1,27 @@
+name: flutter_notification_kit
+description: Reusable local notification toolkit for Flutter apps.
+version: 0.1.0
+homepage: https://github.com/mostafasayed118/flutter-notification-kit
+repository: https://github.com/mostafasayed118/flutter-notification-kit
+
+environment:
+  sdk: ^3.12.0
+  flutter: ">=3.44.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  bloc: ^9.2.2
+  equatable: ^3.0.0
+  flutter_bloc: ^9.1.2
+  flutter_local_notifications: ^23.0.4
+  hive_ce: ^2.24.0
+  permission_handler: ^13.1.1
+  timezone: ^0.11.2
+
+dev_dependencies:
+  bloc_test: ^10.0.1
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+  mocktail: ^1.0.5

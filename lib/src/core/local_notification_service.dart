@@ -1,0 +1,410 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'package:timezone/data/latest.dart' as tz_data;
+import 'package:timezone/timezone.dart' as tz;
+
+import '../models/app_notification.dart';
+import '../models/notification_channel_config.dart';
+import '../models/notification_kit_config.dart';
+import '../models/notification_link.dart';
+import '../models/notification_permission_status.dart';
+import '../models/scheduled_app_notification.dart';
+import 'notification_kit_exception.dart';
+import 'notification_logger.dart';
+import 'notification_schedule_policy.dart';
+import 'notification_schedule_time.dart';
+
+/// Platform independent seam over local notifications and their permission.
+///
+/// Every plugin call of the kit lives in this library. Applications depend on
+/// this interface and inject a fake in tests, so plugin code never runs in
+/// unit tests.
+abstract interface class LocalNotificationService {
+  /// Initializes the plugin, the time zone database and Android channels.
+  Future<void> initialize();
+
+  /// Whether [initialize] completed successfully.
+  bool get isInitialized;
+
+  /// Emits links for notification taps that happen while the app is running.
+  Stream<NotificationLink> get links;
+
+  /// Returns the link that launched the app, if any.
+  Future<NotificationLink?> initialLink();
+
+  /// Shows a notification immediately.
+  ///
+  /// [badgeNumber] updates the iOS app icon badge when provided.
+  Future<void> show(AppNotification notification, {int? badgeNumber});
+
+  /// Schedules a notification at a wall clock time in the kit time zone.
+  Future<void> schedule(ScheduledAppNotification scheduled);
+
+  /// Cancels a pending or displayed notification.
+  Future<void> cancel(int notificationId);
+
+  /// Cancels every notification of the application.
+  Future<void> cancelAll();
+
+  /// Returns the ids of the pending scheduled notifications.
+  Future<List<int>> pendingNotificationIds();
+
+  /// Reads the current notification permission without prompting.
+  Future<NotificationPermissionStatus> permissionStatus();
+
+  /// Requests the notification permission from the user.
+  Future<NotificationPermissionStatus> requestPermission();
+
+  /// Opens the application settings so the user can grant permissions.
+  Future<bool> openNotificationSettings();
+
+  /// Whether Android allows exact alarms on this device.
+  Future<bool> canScheduleExactNotifications();
+
+  /// Opens the Android exact alarm permission screen.
+  Future<bool> requestExactAlarmsPermission();
+
+  /// Releases the link stream. The service cannot be reused afterwards.
+  Future<void> dispose();
+}
+
+/// [LocalNotificationService] backed by flutter_local_notifications.
+///
+/// This is a thin adapter. The kit tests its own logic around the interface
+/// and leaves the plugin itself to the plugin maintainers.
+class FlutterLocalNotificationService implements LocalNotificationService {
+  /// Creates the adapter.
+  FlutterLocalNotificationService({
+    required NotificationKitConfig config,
+    FlutterLocalNotificationsPlugin? plugin,
+    NotificationLogger logger = const DebugNotificationLogger(),
+    NotificationSchedulePolicy? schedulePolicy,
+    tz.Location Function(String name) locationResolver = tz.getLocation,
+  }) : _config = config,
+       _plugin = plugin ?? FlutterLocalNotificationsPlugin(),
+       _logger = logger,
+       _schedulePolicy = schedulePolicy ?? NotificationSchedulePolicy(),
+       _locationResolver = locationResolver;
+
+  final NotificationKitConfig _config;
+  final FlutterLocalNotificationsPlugin _plugin;
+  final NotificationLogger _logger;
+  final NotificationSchedulePolicy _schedulePolicy;
+  final tz.Location Function(String name) _locationResolver;
+  final StreamController<NotificationLink> _links =
+      StreamController<NotificationLink>.broadcast();
+
+  tz.Location? _location;
+  bool _initialized = false;
+  bool _disposed = false;
+
+  @override
+  bool get isInitialized => _initialized;
+
+  @override
+  Stream<NotificationLink> get links => _links.stream;
+
+  @override
+  Future<void> initialize() async {
+    if (_disposed) {
+      throw StateError('The notification service was disposed.');
+    }
+    if (_initialized) {
+      return;
+    }
+
+    _config.validate();
+    tz_data.initializeTimeZones();
+    _location = _locationResolver(_config.timeZoneName);
+
+    final settings = InitializationSettings(
+      android: AndroidInitializationSettings(_config.androidIcon),
+      iOS: DarwinInitializationSettings(
+        requestAlertPermission: false,
+        requestBadgePermission: false,
+        requestSoundPermission: false,
+      ),
+      macOS: DarwinInitializationSettings(
+        requestAlertPermission: false,
+        requestBadgePermission: false,
+        requestSoundPermission: false,
+      ),
+    );
+
+    final initialized = await _plugin.initialize(
+      settings: settings,
+      onDidReceiveNotificationResponse: _handleResponse,
+    );
+    if (initialized != true) {
+      throw const NotificationKitException(
+        'Local notification initialization failed.',
+      );
+    }
+
+    await _createAndroidChannels();
+    _initialized = true;
+  }
+
+  @override
+  Future<void> show(AppNotification notification, {int? badgeNumber}) async {
+    await _ensureInitialized();
+    final channel = _config.channelForType(notification.type);
+    await _plugin.show(
+      id: notification.notificationId,
+      title: notification.title,
+      body: notification.body,
+      notificationDetails: _detailsFor(channel, badgeNumber: badgeNumber),
+      payload: _normalizePayload(notification.payload),
+    );
+  }
+
+  @override
+  Future<void> schedule(ScheduledAppNotification scheduled) async {
+    await _ensureInitialized();
+    final location = _location!;
+    final scheduledDate = toZonedWallClock(scheduled.scheduledAt, location);
+    if (!scheduledDate.isAfter(tz.TZDateTime.now(location))) {
+      throw const NotificationKitException(
+        'Scheduled notifications need a future time.',
+      );
+    }
+
+    final pending = await pendingNotificationIds();
+    if (!_schedulePolicy.canSchedule(
+      isIOS: defaultTargetPlatform == TargetPlatform.iOS,
+      pendingCount: pending.length,
+    )) {
+      throw NotificationScheduleLimitException(
+        'iOS keeps at most ${_schedulePolicy.maxPendingIOS} pending '
+        'notifications. Cancel one before scheduling another.',
+      );
+    }
+
+    final channel = _config.channelForType(scheduled.notification.type);
+    try {
+      await _plugin.zonedSchedule(
+        id: scheduled.notification.notificationId,
+        title: scheduled.notification.title,
+        body: scheduled.notification.body,
+        scheduledDate: scheduledDate,
+        notificationDetails: _detailsFor(channel),
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        payload: _normalizePayload(scheduled.notification.payload),
+        matchDateTimeComponents: _repeatComponents(scheduled.repeat),
+      );
+    } on PlatformException catch (error) {
+      if (error.code == 'exact_alarms_not_permitted') {
+        throw const NotificationKitException(
+          'Exact alarms are not permitted on this device. Request the exact '
+          'alarm permission before scheduling.',
+        );
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> cancel(int notificationId) async {
+    await _ensureInitialized();
+    await _plugin.cancel(id: notificationId);
+  }
+
+  @override
+  Future<void> cancelAll() async {
+    await _ensureInitialized();
+    await _plugin.cancelAll();
+  }
+
+  @override
+  Future<List<int>> pendingNotificationIds() async {
+    await _ensureInitialized();
+    final pending = await _plugin.pendingNotificationRequests();
+    return <int>[for (final request in pending) request.id];
+  }
+
+  @override
+  Future<NotificationLink?> initialLink() async {
+    final details = await _plugin.getNotificationAppLaunchDetails();
+    if (details == null || !details.didNotificationLaunchApp) {
+      return null;
+    }
+    return NotificationLink.tryParse(
+      details.notificationResponse?.payload,
+      logger: _logger,
+    );
+  }
+
+  @override
+  Future<NotificationPermissionStatus> permissionStatus() async {
+    return _mapPermissionStatus(await Permission.notification.status);
+  }
+
+  @override
+  Future<NotificationPermissionStatus> requestPermission() async {
+    return _mapPermissionStatus(await Permission.notification.request());
+  }
+
+  @override
+  Future<bool> openNotificationSettings() => openAppSettings();
+
+  @override
+  Future<bool> canScheduleExactNotifications() async {
+    final android = _androidPlugin;
+    if (android == null) {
+      return true;
+    }
+    return await android.canScheduleExactNotifications() ?? true;
+  }
+
+  @override
+  Future<bool> requestExactAlarmsPermission() async {
+    final android = _androidPlugin;
+    if (android == null) {
+      return true;
+    }
+    return await android.requestExactAlarmsPermission() ?? false;
+  }
+
+  @override
+  Future<void> dispose() async {
+    if (_disposed) {
+      return;
+    }
+    _disposed = true;
+    _initialized = false;
+    await _links.close();
+  }
+
+  AndroidFlutterLocalNotificationsPlugin? get _androidPlugin {
+    return _plugin
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >();
+  }
+
+  Future<void> _createAndroidChannels() async {
+    final android = _androidPlugin;
+    if (android == null) {
+      return;
+    }
+    for (final channel in _config.channels) {
+      await android.createNotificationChannel(
+        AndroidNotificationChannel(
+          channel.id,
+          channel.name,
+          description: channel.description,
+          importance: _mapImportance(channel.importance),
+          playSound: channel.playSound,
+          sound: channel.soundName == null
+              ? null
+              : RawResourceAndroidNotificationSound(channel.soundName!),
+          enableVibration: channel.enableVibration,
+          showBadge: channel.showBadge,
+        ),
+      );
+    }
+  }
+
+  NotificationDetails _detailsFor(
+    NotificationChannelConfig channel, {
+    int? badgeNumber,
+  }) {
+    final soundName = channel.soundName;
+    return NotificationDetails(
+      android: AndroidNotificationDetails(
+        channel.id,
+        channel.name,
+        channelDescription: channel.description,
+        importance: _mapImportance(channel.importance),
+        priority: _mapPriority(channel.importance),
+        playSound: channel.playSound,
+        sound: soundName == null
+            ? null
+            : RawResourceAndroidNotificationSound(soundName),
+        enableVibration: channel.enableVibration,
+        channelShowBadge: channel.showBadge,
+      ),
+      iOS: DarwinNotificationDetails(
+        presentAlert: true,
+        presentBadge: channel.showBadge,
+        presentSound: channel.playSound,
+        sound: soundName == null ? null : _iosSoundName(soundName),
+        badgeNumber: badgeNumber,
+      ),
+      macOS: DarwinNotificationDetails(
+        presentAlert: true,
+        presentBadge: channel.showBadge,
+        presentSound: channel.playSound,
+        sound: soundName == null ? null : _iosSoundName(soundName),
+        badgeNumber: badgeNumber,
+      ),
+    );
+  }
+
+  Future<void> _ensureInitialized() async {
+    if (!_initialized) {
+      await initialize();
+    }
+  }
+
+  void _handleResponse(NotificationResponse response) {
+    final link = NotificationLink.tryParse(response.payload, logger: _logger);
+    if (link != null && !_links.isClosed) {
+      _links.add(link);
+    }
+  }
+
+  String? _normalizePayload(String? payload) {
+    if (payload == null || payload.trim().isEmpty) {
+      return null;
+    }
+    return payload;
+  }
+
+  String _iosSoundName(String soundName) {
+    return soundName.endsWith('.wav') ? soundName : '$soundName.wav';
+  }
+
+  DateTimeComponents? _repeatComponents(NotificationRepeat repeat) {
+    return switch (repeat) {
+      NotificationRepeat.none => null,
+      NotificationRepeat.daily => DateTimeComponents.time,
+      NotificationRepeat.weekly => DateTimeComponents.dayOfWeekAndTime,
+    };
+  }
+
+  Importance _mapImportance(NotificationImportance importance) {
+    return switch (importance) {
+      NotificationImportance.min => Importance.min,
+      NotificationImportance.low => Importance.low,
+      NotificationImportance.defaultImportance => Importance.defaultImportance,
+      NotificationImportance.high => Importance.high,
+      NotificationImportance.max => Importance.max,
+    };
+  }
+
+  Priority _mapPriority(NotificationImportance importance) {
+    return switch (importance) {
+      NotificationImportance.min => Priority.min,
+      NotificationImportance.low => Priority.low,
+      NotificationImportance.defaultImportance => Priority.defaultPriority,
+      NotificationImportance.high => Priority.high,
+      NotificationImportance.max => Priority.max,
+    };
+  }
+
+  NotificationPermissionStatus _mapPermissionStatus(PermissionStatus status) {
+    return switch (status) {
+      PermissionStatus.granted ||
+      PermissionStatus.limited ||
+      PermissionStatus.provisional => NotificationPermissionStatus.granted,
+      PermissionStatus.denied => NotificationPermissionStatus.denied,
+      PermissionStatus.permanentlyDenied || PermissionStatus.restricted =>
+        NotificationPermissionStatus.permanentlyDenied,
+    };
+  }
+}

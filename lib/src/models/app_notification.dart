@@ -1,0 +1,159 @@
+import 'dart:convert';
+
+import 'package:equatable/equatable.dart';
+
+/// A notification that can be cached, listed and displayed by a Flutter app.
+class AppNotification extends Equatable {
+  /// Creates an [AppNotification].
+  const AppNotification({
+    required this.id,
+    required this.title,
+    required this.body,
+    required this.type,
+    required this.createdAt,
+    this.relatedId,
+    this.isRead = false,
+    this.payload,
+  });
+
+  /// Builds a notification from the JSON contract used by the backend.
+  ///
+  /// Throws a [FormatException] when a required field is missing or invalid.
+  factory AppNotification.fromJson(Map<String, Object?> json) {
+    final id = json['id'];
+    if (id == null || id.toString().isEmpty) {
+      throw const FormatException('AppNotification.id is required.');
+    }
+
+    final type = json['type'];
+    if (type is! String || type.isEmpty) {
+      throw const FormatException('AppNotification.type is required.');
+    }
+
+    final createdAtRaw = json['createdAt'];
+    if (createdAtRaw is! String) {
+      throw const FormatException('AppNotification.createdAt is required.');
+    }
+    final createdAt = DateTime.tryParse(createdAtRaw);
+    if (createdAt == null) {
+      throw FormatException(
+        'AppNotification.createdAt is not a valid date: $createdAtRaw',
+      );
+    }
+
+    final title = json['title'];
+    final body = json['body'];
+    final relatedId = json['relatedId'];
+
+    return AppNotification(
+      id: id.toString(),
+      title: title is String ? title : '',
+      body: body is String ? body : '',
+      type: type,
+      relatedId: relatedId?.toString(),
+      isRead: json['isRead'] == true,
+      createdAt: createdAt,
+      payload: _encodePayload(json['payload']),
+    );
+  }
+
+  /// Stable identifier supplied by the backend.
+  final String id;
+
+  /// Short notification title.
+  final String title;
+
+  /// Notification body.
+  final String body;
+
+  /// Application defined notification type.
+  final String type;
+
+  /// Identifier of the related order, product or complaint.
+  final String? relatedId;
+
+  /// Whether the user already read the notification.
+  final bool isRead;
+
+  /// Creation time supplied by the backend.
+  final DateTime createdAt;
+
+  /// Optional deep link payload as produced by the backend or the app.
+  final String? payload;
+
+  /// Platform notification id derived from [id].
+  int get notificationId => stableNotificationId(id);
+
+  /// Serializes the notification using the backend JSON contract.
+  Map<String, Object?> toJson() => <String, Object?>{
+    'id': id,
+    'title': title,
+    'body': body,
+    'type': type,
+    'relatedId': relatedId,
+    'isRead': isRead,
+    'createdAt': createdAt.toIso8601String(),
+    'payload': payload,
+  };
+
+  /// Returns a copy with the provided fields replaced.
+  AppNotification copyWith({
+    String? id,
+    String? title,
+    String? body,
+    String? type,
+    String? relatedId,
+    bool? isRead,
+    DateTime? createdAt,
+    String? payload,
+  }) {
+    return AppNotification(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      body: body ?? this.body,
+      type: type ?? this.type,
+      relatedId: relatedId ?? this.relatedId,
+      isRead: isRead ?? this.isRead,
+      createdAt: createdAt ?? this.createdAt,
+      payload: payload ?? this.payload,
+    );
+  }
+
+  @override
+  List<Object?> get props => <Object?>[
+    id,
+    title,
+    body,
+    type,
+    relatedId,
+    isRead,
+    createdAt,
+    payload,
+  ];
+
+  static String? _encodePayload(Object? value) {
+    if (value == null) {
+      return null;
+    }
+    if (value is String) {
+      return value;
+    }
+    if (value is Map) {
+      return jsonEncode(value);
+    }
+    return value.toString();
+  }
+}
+
+/// Converts a string id into a stable positive 31 bit integer.
+///
+/// The mapping uses FNV-1a so it stays identical across process restarts,
+/// which is required to cancel a notification scheduled in an earlier run.
+int stableNotificationId(String value) {
+  var hash = 0x811c9dc5;
+  for (final unit in value.codeUnits) {
+    hash ^= unit;
+    hash = (hash * 0x01000193) & 0xffffffff;
+  }
+  return hash & 0x7fffffff;
+}

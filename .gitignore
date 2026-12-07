@@ -1,0 +1,37 @@
+# Dart and Flutter
+.dart_tool/
+.packages
+.flutter-plugins
+.flutter-plugins-dependencies
+build/
+coverage/
+pubspec.lock
+!example/pubspec.lock
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# Workflow scratch
+.superpowers/
+
+# Example app generated state
+example/.dart_tool/
+example/build/
+example/coverage/
+example/android/.gradle/
+example/android/local.properties
+example/android/app/debug/
+example/android/app/profile/
+example/android/app/release/
+example/ios/Pods/
+example/ios/.symlinks/
+example/ios/Flutter/Flutter.framework
+example/ios/Flutter/Flutter.podspec
+example/ios/Flutter/Generated.xcconfig
+example/ios/Flutter/ephemeral/
+
+# OS and logs
+.DS_Store
+*.log

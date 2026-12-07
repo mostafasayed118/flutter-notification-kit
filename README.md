@@ -1,1 +1,338 @@
-# flutter-notification-kit
+# flutter_notification_kit
+
+Reusable local notification toolkit for Flutter apps. It wraps
+`flutter_local_notifications` behind one service interface, adds channel and
+permission helpers, a schedule policy, deep link parsing, an optional cached
+inbox, and a Cubit for the inbox screen.
+
+Local notifications only. The package has no push provider, no Firebase, no
+backend, and no network calls. Notification `type` is an application defined
+string, so each app keeps its own vocabulary.
+
+- Flutter >= 3.44
+- Dart ^3.12
+- Android and iOS
+
+## Install
+
+The package is not published on pub.dev yet. Depend on the repository:
+
+```yaml
+dependencies:
+  flutter_notification_kit:
+    git:
+      url: https://github.com/mostafasayed118/flutter-notification-kit.git
+```
+
+For local development, use a path dependency:
+
+```yaml
+dependencies:
+  flutter_notification_kit:
+    path: ../flutter-notification-kit
+```
+
+## Quick start
+
+### 1. Describe your channels and types
+
+```dart
+import 'package:flutter_notification_kit/flutter_notification_kit.dart';
+
+const config = NotificationKitConfig(
+  androidIcon: 'ic_stat_notification',
+  defaultChannelId: 'order_updates',
+  timeZoneName: 'Africa/Cairo',
+  channels: <NotificationChannelConfig>[
+    NotificationChannelConfig(
+      id: 'order_updates',
+      name: 'Order updates',
+      description: 'Order confirmations and status changes',
+      soundName: 'chime',
+      importance: NotificationImportance.high,
+    ),
+    NotificationChannelConfig(
+      id: 'promotions',
+      name: 'Promotions',
+      description: 'Approved warehouse promotions',
+      soundName: 'alert',
+    ),
+  ],
+  channelByType: <String, String>{
+    'order_confirmed': 'order_updates',
+    'promotion': 'promotions',
+  },
+  knownTypes: <String>{'order_confirmed', 'promotion'},
+);
+```
+
+`channels` are created on Android during `initialize()`. `channelByType` picks
+a channel per notification type and falls back to `defaultChannelId`.
+`knownTypes` controls which types may open a link. Keep channel ids stable
+across releases because Android treats a new id as a new user visible channel.
+
+### 2. Create and initialize the service
+
+```dart
+final LocalNotificationService service = FlutterLocalNotificationService(
+  config: config,
+);
+
+await service.initialize();
+```
+
+Initialization loads the time zone database, configures the platform plugin,
+and creates the Android channels. It does not prompt for permission. The
+adapter is idempotent, so calling it twice is safe.
+
+### 3. Ask for permission at the right moment
+
+```dart
+final status = await service.permissionStatus();
+if (status == NotificationPermissionStatus.denied) {
+  // Show your own explanation first, then ask the system.
+  final updated = await service.requestPermission();
+  if (updated == NotificationPermissionStatus.permanentlyDenied) {
+    await service.openNotificationSettings();
+  }
+} else if (status == NotificationPermissionStatus.permanentlyDenied) {
+  await service.openNotificationSettings();
+}
+```
+
+Android 13 and newer require the runtime notification permission. Always
+explain why the app needs it before the system dialog, and offer a settings
+button after a permanent denial. iOS permission is requested the same way
+through the plugin.
+
+### 4. Show a notification
+
+```dart
+final notification = AppNotification(
+  id: 'order-1042',
+  title: 'Order confirmed',
+  body: 'Warehouse confirmed order ORD-1042.',
+  type: 'order_confirmed',
+  relatedId: 'ORD-1042',
+  createdAt: DateTime.now(),
+  payload: '{"route":"/orders/ORD-1042","arguments":{"orderId":"ORD-1042"}}',
+);
+
+await service.show(notification, badgeNumber: 1);
+```
+
+`badgeNumber` updates the iOS app icon badge. Omit it when the app does not use
+badges. The notification id maps to a stable positive 31 bit integer, so showing
+or cancelling the same notification id again targets the same platform
+notification across restarts.
+
+### 5. Schedule a notification
+
+```dart
+await service.schedule(
+  ScheduledAppNotification(
+    notification: notification,
+    scheduledAt: DateTime(2026, 12, 9, 9, 0),
+  ),
+);
+```
+
+The fields of `scheduledAt` are treated as wall clock fields in the configured
+`timeZoneName`. A reminder requested for 09:00 fires at 09:00 in that zone even
+when the device is set to another zone. A time in the past throws
+`NotificationKitException`.
+
+iOS keeps at most 64 pending notifications per app. The kit enforces that
+limit with `NotificationSchedulePolicy` and throws
+`NotificationScheduleLimitException` before the platform drops notifications.
+The Android limit is a device concern and is not enforced by the policy.
+
+Android 14 and newer restrict exact alarms. Check and request the permission
+before scheduling when the reminder must fire at an exact time:
+
+```dart
+if (!await service.canScheduleExactNotifications()) {
+  final granted = await service.requestExactAlarmsPermission();
+  if (!granted) {
+    return; // Explain why the reminder cannot be exact.
+  }
+}
+```
+
+### 6. Open a route when a notification is tapped
+
+Notification payloads use one shape:
+
+```json
+{"route":"/orders/ORD-1042","arguments":{"orderId":"ORD-1042"}}
+```
+
+Parse with `NotificationLink.tryParse`, or resolve through the type aware
+resolver:
+
+```dart
+const resolver = NotificationLinkResolver(
+  knownTypes: <String>{'order_confirmed', 'promotion'},
+);
+
+final link = resolver.resolve(notification);
+if (link != null) {
+  navigatorKey.currentState?.pushNamed(link.route, arguments: link.arguments);
+}
+```
+
+A link is returned only when the type is in `knownTypes` and the payload holds
+a valid absolute route. An empty payload string means no link. Invalid JSON,
+a relative route, an unknown type, and a missing route all return null and log
+a warning, so the inbox can still render the notification without navigation.
+
+Wire both entry points, the launch link and the runtime stream:
+
+```dart
+final launchLink = await service.initialLink();
+if (launchLink != null) {
+  openLink(launchLink);
+}
+
+service.links.listen(openLink);
+```
+
+### 7. Optional cached inbox
+
+The package includes a repository contract, an interface for a remote source,
+in memory and Hive CE local sources, use cases, and a Cubit. The application
+owns its backend and storage.
+
+```dart
+final repository = NotificationRepositoryImpl(
+  remote: yourRemoteDataSource,
+  local: HiveNotificationLocalDataSource(box: notificationsBox),
+);
+final cubit = NotificationsCubit(
+  getNotifications: GetNotifications(repository),
+  markAsRead: MarkAsRead(repository),
+);
+await cubit.load();
+```
+
+The repository reads remote first and falls back to the cache. A cached read
+flag is overlaid on fresh remote data, so marking a notification as read
+survives a refresh. `HiveNotificationLocalDataSource` accepts a
+`Box<String>`; the app calls `Hive.init` or `Hive.initFlutter` itself because
+the package does not decide where storage lives. `MockNotificationRemoteDataSource`
+is available for demos and widget tests.
+
+## Platform setup
+
+### Android
+
+Enable core library desugaring in `android/app/build.gradle.kts`:
+
+```kotlin
+android {
+    compileOptions {
+        isCoreLibraryDesugaringEnabled = true
+    }
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+}
+```
+
+Add the permissions and receivers to `android/app/src/main/AndroidManifest.xml`:
+
+```xml
+<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
+
+<application ...>
+    <receiver
+        android:exported="false"
+        android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
+    <receiver
+        android:exported="false"
+        android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">
+        <intent-filter>
+            <action android:name="android.intent.action.BOOT_COMPLETED"/>
+            <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+            <action android:name="android.intent.action.QUICKBOOT_POWERON"/>
+            <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
+        </intent-filter>
+    </receiver>
+</application>
+```
+
+The plugin supplies `POST_NOTIFICATIONS` and `VIBRATE`. Put a white silhouette
+status bar icon in `android/app/src/main/res/drawable/` and pass its name as
+`androidIcon`. Android does not accept a colored launcher icon there.
+
+`flutter_local_notifications` pulls a recent `androidx.core`, which may require
+compiling against a newer SDK than the Flutter template default. If Gradle
+fails with an `androidx.core` compileSdk error, raise `compileSdk` for the app
+and leave `targetSdk` alone. The example app in this repository compiles with
+`compileSdk = 37` for that reason.
+
+### iOS
+
+Set the notification center delegate so notifications are presented while the
+app is in the foreground. Add this to `ios/Runner/AppDelegate.swift`:
+
+```swift
+import UserNotifications
+
+// In didFinishLaunchingWithOptions, before the super call:
+UNUserNotificationCenter.current().delegate = self as? UNUserNotificationCenterDelegate
+```
+
+The current Flutter template uses the UIScene lifecycle. If your app uses the
+plugin's notification actions, also register the plugin registrant callback in
+`didInitializeImplicitFlutterEngine`, exactly as the
+`flutter_local_notifications` README shows. This package does not use actions
+itself.
+
+## Sounds
+
+The package bundles no sounds. A channel `soundName` is a resource name without
+an extension:
+
+- Android: `android/app/src/main/res/raw/<soundName>.mp3`
+- iOS: `<soundName>.wav` in the Runner target resources
+
+The example app shows the full setup for four chimes.
+
+## Limits and caveats
+
+| Topic | Behavior |
+| --- | --- |
+| iOS pending notifications | 64 per app. Enforced by `NotificationSchedulePolicy`. |
+| Samsung pending alarms | 500 per app at the device level. Documented, not enforced. Track your own budget if you schedule many. |
+| OEM battery managers | Scheduled notifications can be delayed or dropped after the app is killed. Test on target devices and explain battery exemptions to users. |
+| Android 13 permission | Runtime `POST_NOTIFICATIONS` request with an explanation before the system dialog. |
+| Android 14 exact alarms | Declare `SCHEDULE_EXACT_ALARM` and check `canScheduleExactNotifications()` before exact scheduling. |
+| iOS badge | `show(..., badgeNumber: n)` updates the icon badge. |
+| Android launcher badge | Controlled by the launcher and OEM. The package does not promise or test launcher badge behavior. |
+
+## Tests
+
+The platform seam is `LocalNotificationService`. Unit and widget tests inject a
+fake implementation, so plugin channels never run in tests. The package suite
+runs on CI with `flutter analyze`, `dart format --set-exit-if-changed`, and
+`flutter test --coverage`, and CI fails below 80 percent line coverage.
+
+```sh
+flutter test --coverage
+flutter analyze
+dart format --set-exit-if-changed lib test
+```
+
+## Example
+
+See [`example/`](example/README.md) for a device harness with 13 demo types,
+Arabic content, six channels, permission and exact alarm flows, scheduling, and
+link navigation. The 13 types are example configuration only. The package
+itself is generic.
+
+## License
+
+[MIT](LICENSE)

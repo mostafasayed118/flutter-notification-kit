@@ -1,0 +1,113 @@
+import 'package:equatable/equatable.dart';
+
+import 'notification_channel_config.dart';
+
+/// Settings shared by the notification services of one application.
+class NotificationKitConfig extends Equatable {
+  /// Creates a kit configuration.
+  const NotificationKitConfig({
+    required this.androidIcon,
+    required this.channels,
+    required this.defaultChannelId,
+    required this.timeZoneName,
+    this.channelByType = const <String, String>{},
+    this.knownTypes = const <String>{},
+  });
+
+  /// Drawable resource name used as the Android notification icon.
+  final String androidIcon;
+
+  /// Android channels created during initialization.
+  final List<NotificationChannelConfig> channels;
+
+  /// Channel used when a type has no explicit mapping.
+  final String defaultChannelId;
+
+  /// IANA time zone used to interpret scheduled local times.
+  final String timeZoneName;
+
+  /// Optional mapping from notification type to channel id.
+  final Map<String, String> channelByType;
+
+  /// Types the application knows how to render and link.
+  final Set<String> knownTypes;
+
+  /// The configured default channel.
+  NotificationChannelConfig get defaultChannel {
+    final channel = channelById(defaultChannelId);
+    if (channel == null) {
+      throw StateError('Default channel not found: $defaultChannelId');
+    }
+    return channel;
+  }
+
+  /// Returns the channel configured for [type], or the default channel.
+  NotificationChannelConfig channelForType(String type) {
+    final channelId = channelByType[type];
+    if (channelId == null) {
+      return defaultChannel;
+    }
+    return channelById(channelId) ?? defaultChannel;
+  }
+
+  /// Finds a channel by id.
+  NotificationChannelConfig? channelById(String id) {
+    for (final channel in channels) {
+      if (channel.id == id) {
+        return channel;
+      }
+    }
+    return null;
+  }
+
+  /// Validates the configuration before the services initialize.
+  ///
+  /// Throws a [StateError] describing the first invalid entry.
+  void validate() {
+    if (androidIcon.trim().isEmpty) {
+      throw StateError('androidIcon is required.');
+    }
+    if (timeZoneName.trim().isEmpty) {
+      throw StateError('timeZoneName is required.');
+    }
+    if (channels.isEmpty) {
+      throw StateError('At least one notification channel is required.');
+    }
+
+    final ids = <String>{};
+    for (final channel in channels) {
+      if (channel.id.trim().isEmpty) {
+        throw StateError('Channel id is required.');
+      }
+      if (channel.name.trim().isEmpty) {
+        throw StateError('Channel name is required for ${channel.id}.');
+      }
+      if (!ids.add(channel.id)) {
+        throw StateError('Duplicate channel id: ${channel.id}');
+      }
+    }
+
+    if (!ids.contains(defaultChannelId)) {
+      throw StateError('Default channel not found: $defaultChannelId');
+    }
+
+    for (final entry in channelByType.entries) {
+      if (!ids.contains(entry.value)) {
+        throw StateError(
+          'Notification type ${entry.key} maps to unknown channel '
+          '${entry.value}.',
+        );
+      }
+    }
+  }
+
+  @override
+  List<Object?> get props => <Object?>[
+    androidIcon,
+    channels,
+    defaultChannelId,
+    timeZoneName,
+    channelByType,
+    knownTypes,
+  ];
+}

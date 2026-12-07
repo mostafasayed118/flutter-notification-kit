@@ -1,0 +1,175 @@
+import 'package:flutter_notification_kit/flutter_notification_kit.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  group('AppNotification.fromJson', () {
+    test('parses a full payload', () {
+      final notification = AppNotification.fromJson(<String, Object?>{
+        'id': 'order-42',
+        'title': 'Order confirmed',
+        'body': 'Your order was confirmed.',
+        'type': 'order_confirmed',
+        'relatedId': 'order-42',
+        'isRead': true,
+        'createdAt': '2026-12-08T09:30:00.000Z',
+        'payload': '{"route":"/orders/order-42"}',
+      });
+
+      expect(notification.id, 'order-42');
+      expect(notification.title, 'Order confirmed');
+      expect(notification.body, 'Your order was confirmed.');
+      expect(notification.type, 'order_confirmed');
+      expect(notification.relatedId, 'order-42');
+      expect(notification.isRead, isTrue);
+      expect(notification.createdAt, DateTime.utc(2026, 12, 8, 9, 30));
+      expect(notification.payload, '{"route":"/orders/order-42"}');
+    });
+
+    test('applies defaults for optional fields', () {
+      final notification = AppNotification.fromJson(<String, Object?>{
+        'id': 7,
+        'title': 'Hello',
+        'body': 'World',
+        'type': 'system',
+        'createdAt': '2026-12-08T09:30:00Z',
+      });
+
+      expect(notification.id, '7');
+      expect(notification.relatedId, isNull);
+      expect(notification.isRead, isFalse);
+      expect(notification.payload, isNull);
+    });
+
+    test('encodes map payloads as JSON strings', () {
+      final notification = AppNotification.fromJson(<String, Object?>{
+        'id': '1',
+        'title': 'Hello',
+        'body': 'World',
+        'type': 'system',
+        'createdAt': '2026-12-08T09:30:00Z',
+        'payload': <String, Object?>{'route': '/home'},
+      });
+
+      expect(notification.payload, '{"route":"/home"}');
+    });
+
+    test('throws FormatException when id is missing', () {
+      expect(
+        () => AppNotification.fromJson(<String, Object?>{
+          'title': 'Hello',
+          'body': 'World',
+          'type': 'system',
+          'createdAt': '2026-12-08T09:30:00Z',
+        }),
+        throwsFormatException,
+      );
+    });
+
+    test('throws FormatException when type is missing', () {
+      expect(
+        () => AppNotification.fromJson(<String, Object?>{
+          'id': '1',
+          'title': 'Hello',
+          'body': 'World',
+          'createdAt': '2026-12-08T09:30:00Z',
+        }),
+        throwsFormatException,
+      );
+    });
+
+    test('throws FormatException when createdAt is invalid', () {
+      expect(
+        () => AppNotification.fromJson(<String, Object?>{
+          'id': '1',
+          'title': 'Hello',
+          'body': 'World',
+          'type': 'system',
+          'createdAt': 'not-a-date',
+        }),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('AppNotification serialization', () {
+    final notification = AppNotification(
+      id: 'order-42',
+      title: 'Order confirmed',
+      body: 'Your order was confirmed.',
+      type: 'order_confirmed',
+      relatedId: 'order-42',
+      isRead: true,
+      createdAt: DateTime.utc(2026, 12, 8, 9, 30),
+      payload: '{"route":"/orders/order-42"}',
+    );
+
+    test('toJson produces a JSON compatible map', () {
+      expect(notification.toJson(), <String, Object?>{
+        'id': 'order-42',
+        'title': 'Order confirmed',
+        'body': 'Your order was confirmed.',
+        'type': 'order_confirmed',
+        'relatedId': 'order-42',
+        'isRead': true,
+        'createdAt': '2026-12-08T09:30:00.000Z',
+        'payload': '{"route":"/orders/order-42"}',
+      });
+    });
+
+    test('round trips through JSON', () {
+      final restored = AppNotification.fromJson(notification.toJson());
+
+      expect(restored, notification);
+    });
+
+    test('copyWith changes only the requested fields', () {
+      final updated = notification.copyWith(isRead: false);
+
+      expect(updated.isRead, isFalse);
+      expect(updated.id, notification.id);
+      expect(updated.title, notification.title);
+      expect(updated.createdAt, notification.createdAt);
+    });
+  });
+
+  group('AppNotification.notificationId', () {
+    test('is stable for the same id', () {
+      final first = AppNotification(
+        id: 'order-42',
+        title: 'a',
+        body: 'b',
+        type: 'system',
+        createdAt: DateTime.utc(2026),
+      );
+      final second = first.copyWith(title: 'changed');
+
+      expect(first.notificationId, second.notificationId);
+    });
+
+    test('is positive and fits a signed 32 bit integer', () {
+      final id = AppNotification(
+        id: 'order-42',
+        title: 'a',
+        body: 'b',
+        type: 'system',
+        createdAt: DateTime.utc(2026),
+      ).notificationId;
+
+      expect(id, greaterThanOrEqualTo(0));
+      expect(id, lessThanOrEqualTo(0x7fffffff));
+    });
+
+    test('differs for different notification ids', () {
+      final first = AppNotification(
+        id: 'order-42',
+        title: 'a',
+        body: 'b',
+        type: 'system',
+        createdAt: DateTime.utc(2026),
+      );
+      final second = first.copyWith(id: 'order-43');
+
+      expect(first.notificationId, isNot(second.notificationId));
+    });
+  });
+}

@@ -1,0 +1,665 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_notification_kit/flutter_notification_kit.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/notification_fixtures.dart';
+import '../helpers/test_notification_logger.dart';
+
+const MethodChannel _notificationsChannel = MethodChannel(
+  'dexterous.com/flutter/local_notifications',
+);
+const MethodChannel _permissionsChannel = MethodChannel(
+  'flutter.baseflow.com/permissions/methods',
+);
+
+const NotificationKitConfig _config = NotificationKitConfig(
+  androidIcon: 'ic_stat_kit',
+  channels: <NotificationChannelConfig>[
+    NotificationChannelConfig(
+      id: 'orders',
+      name: 'Orders',
+      description: 'Order updates',
+      soundName: 'chime',
+      importance: NotificationImportance.high,
+    ),
+    NotificationChannelConfig(
+      id: 'alerts',
+      name: 'Alerts',
+      soundName: 'alert',
+      importance: NotificationImportance.max,
+      playSound: false,
+      enableVibration: false,
+      showBadge: false,
+    ),
+  ],
+  defaultChannelId: 'orders',
+  timeZoneName: 'Africa/Cairo',
+  channelByType: <String, String>{'low_stock': 'alerts'},
+);
+
+Map<Object?, Object?> _arguments(MethodCall call) {
+  return Map<Object?, Object?>.from(call.arguments as Map);
+}
+
+class _FakePlugin {
+  final List<MethodCall> calls = <MethodCall>[];
+  List<Map<String, Object?>> pending = <Map<String, Object?>>[];
+  Map<String, Object?>? launchDetails;
+  Object? initializeResult = true;
+  bool? exactAlarmPermission = true;
+  Object? zonedScheduleError;
+
+  Future<Object?> handle(MethodCall call) async {
+    calls.add(call);
+    switch (call.method) {
+      case 'initialize':
+        return initializeResult;
+      case 'pendingNotificationRequests':
+        return pending;
+      case 'getNotificationAppLaunchDetails':
+        return launchDetails;
+      case 'canScheduleExactNotifications':
+      case 'requestExactAlarmsPermission':
+        return exactAlarmPermission;
+      case 'zonedSchedule':
+        final error = zonedScheduleError;
+        if (error != null) {
+          throw error;
+        }
+        return null;
+      default:
+        return null;
+    }
+  }
+
+  MethodCall? lastCall(String method) {
+    for (final call in calls.reversed) {
+      if (call.method == method) {
+        return call;
+      }
+    }
+    return null;
+  }
+
+  int count(String method) {
+    return calls.where((MethodCall call) => call.method == method).length;
+  }
+}
+
+class _FakePermissions {
+  int status = 1;
+  Map<int, int> requestResult = <int, int>{17: 1};
+  bool openSettingsResult = true;
+
+  Future<Object?> handle(MethodCall call) async {
+    switch (call.method) {
+      case 'checkPermissionStatus':
+        return status;
+      case 'requestPermissions':
+        return requestResult;
+      case 'openAppSettings':
+        return openSettingsResult;
+      default:
+        return null;
+    }
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late _FakePlugin plugin;
+  late _FakePermissions permissions;
+  late TestNotificationLogger logger;
+  late FlutterLocalNotificationService service;
+
+  setUp(() {
+    plugin = _FakePlugin();
+    permissions = _FakePermissions();
+    logger = TestNotificationLogger();
+    FlutterLocalNotificationsPlatform.instance =
+        AndroidFlutterLocalNotificationsPlugin();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(_notificationsChannel, plugin.handle);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(_permissionsChannel, permissions.handle);
+    service = FlutterLocalNotificationService(config: _config, logger: logger);
+  });
+
+  tearDown(() async {
+    debugDefaultTargetPlatformOverride = null;
+    await service.dispose();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(_notificationsChannel, null);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(_permissionsChannel, null);
+  });
+
+  group('initialize', () {
+    test('configures the plugin and creates every channel', () async {
+      await service.initialize();
+
+      expect(service.isInitialized, isTrue);
+      expect(plugin.count('initialize'), 1);
+      final initialization = _arguments(plugin.lastCall('initialize')!);
+      expect(initialization['defaultIcon'], 'ic_stat_kit');
+
+      final created = plugin.calls
+          .where(
+            (MethodCall call) => call.method == 'createNotificationChannel',
+          )
+          .toList();
+      expect(created, hasLength(2));
+
+      final orders = _arguments(created.first);
+      expect(orders['id'], 'orders');
+      expect(orders['name'], 'Orders');
+      expect(orders['description'], 'Order updates');
+      expect(orders['importance'], Importance.high.value);
+      expect(orders['playSound'], isTrue);
+      expect(orders['sound'], 'chime');
+
+      final alerts = _arguments(created.last);
+      expect(alerts['id'], 'alerts');
+      expect(alerts['playSound'], isFalse);
+      expect(alerts['enableVibration'], isFalse);
+      expect(alerts['showBadge'], isFalse);
+    });
+
+    test('is idempotent', () async {
+      await service.initialize();
+      await service.initialize();
+
+      expect(plugin.count('initialize'), 1);
+      expect(plugin.count('createNotificationChannel'), 2);
+    });
+
+    test('fails when the plugin refuses to initialize', () async {
+      plugin.initializeResult = false;
+
+      await expectLater(
+        service.initialize(),
+        throwsA(isA<NotificationKitException>()),
+      );
+      expect(service.isInitialized, isFalse);
+    });
+
+    test('fails when the plugin returns no result', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      FlutterLocalNotificationsPlatform.instance =
+          IOSFlutterLocalNotificationsPlugin();
+      plugin.initializeResult = null;
+
+      await expectLater(
+        service.initialize(),
+        throwsA(isA<NotificationKitException>()),
+      );
+    });
+
+    test(
+      'rejects an invalid configuration before touching the plugin',
+      () async {
+        final invalid = FlutterLocalNotificationService(
+          config: const NotificationKitConfig(
+            androidIcon: 'x',
+            channels: <NotificationChannelConfig>[],
+            defaultChannelId: 'missing',
+            timeZoneName: 'Etc/UTC',
+          ),
+          logger: logger,
+        );
+
+        await expectLater(invalid.initialize(), throwsStateError);
+        expect(plugin.count('initialize'), 0);
+      },
+    );
+
+    test('maps every importance and a channel without a sound', () async {
+      final rich = FlutterLocalNotificationService(
+        config: const NotificationKitConfig(
+          androidIcon: 'ic_stat_kit',
+          channels: <NotificationChannelConfig>[
+            NotificationChannelConfig(
+              id: 'min',
+              name: 'Min',
+              importance: NotificationImportance.min,
+            ),
+            NotificationChannelConfig(
+              id: 'low',
+              name: 'Low',
+              importance: NotificationImportance.low,
+            ),
+            NotificationChannelConfig(id: 'normal', name: 'Normal'),
+            NotificationChannelConfig(
+              id: 'high',
+              name: 'High',
+              importance: NotificationImportance.high,
+            ),
+            NotificationChannelConfig(
+              id: 'max',
+              name: 'Max',
+              importance: NotificationImportance.max,
+            ),
+          ],
+          defaultChannelId: 'normal',
+          timeZoneName: 'Etc/UTC',
+        ),
+        logger: logger,
+      );
+
+      await rich.initialize();
+
+      final importances = <Object?>[
+        for (final call in plugin.calls)
+          if (call.method == 'createNotificationChannel')
+            _arguments(call)['importance'],
+      ];
+      expect(importances, <Object?>[
+        Importance.min.value,
+        Importance.low.value,
+        Importance.defaultImportance.value,
+        Importance.high.value,
+        Importance.max.value,
+      ]);
+      await rich.dispose();
+    });
+
+    test('rejects reuse after dispose', () async {
+      await service.initialize();
+      await service.dispose();
+
+      expect(service.isInitialized, isFalse);
+      await expectLater(service.initialize(), throwsStateError);
+    });
+
+    test('dispose is idempotent', () async {
+      await service.initialize();
+      await service.dispose();
+      await service.dispose();
+    });
+  });
+
+  group('show', () {
+    test('initializes lazily and forwards the notification', () async {
+      final notification = buildNotification(
+        id: '1',
+        type: 'low_stock',
+        payload: '{"route":"/inventory/2"}',
+      );
+
+      await service.show(notification, badgeNumber: 3);
+
+      expect(plugin.count('initialize'), 1);
+      final arguments = _arguments(plugin.lastCall('show')!);
+      expect(arguments['id'], notification.notificationId);
+      expect(arguments['title'], 'Title');
+      expect(arguments['body'], 'Body');
+      expect(arguments['payload'], '{"route":"/inventory/2"}');
+
+      final details = _arguments(
+        MethodCall('platformSpecifics', arguments['platformSpecifics']),
+      );
+      expect(details['channelId'], 'alerts');
+      expect(details['importance'], Importance.max.value);
+      expect(details['priority'], Priority.max.value);
+      expect(details['playSound'], isFalse);
+      expect(details['enableVibration'], isFalse);
+      expect(details['channelShowBadge'], isFalse);
+      expect(details['sound'], 'alert');
+    });
+
+    test('uses the default channel for unknown types', () async {
+      await service.show(
+        buildNotification(id: '2', type: 'unexpected', payload: '  '),
+      );
+
+      final arguments = _arguments(plugin.lastCall('show')!);
+      expect(arguments['payload'], '');
+      final details = _arguments(
+        MethodCall('platformSpecifics', arguments['platformSpecifics']),
+      );
+      expect(details['channelId'], 'orders');
+      expect(details['importance'], Importance.high.value);
+      expect(details['priority'], Priority.high.value);
+      expect(details['sound'], 'chime');
+    });
+
+    test('sends Darwin details, badge and sound on iOS', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      FlutterLocalNotificationsPlatform.instance =
+          IOSFlutterLocalNotificationsPlugin();
+
+      await service.show(
+        buildNotification(id: '3', type: 'orders', payload: null),
+        badgeNumber: 7,
+      );
+
+      final arguments = _arguments(plugin.lastCall('show')!);
+      expect(arguments['payload'], '');
+      final details = _arguments(
+        MethodCall('platformSpecifics', arguments['platformSpecifics']),
+      );
+      expect(details['presentAlert'], isTrue);
+      expect(details['presentBadge'], isTrue);
+      expect(details['presentSound'], isTrue);
+      expect(details['sound'], 'chime.wav');
+      expect(details['badgeNumber'], 7);
+    });
+  });
+
+  group('schedule', () {
+    test(
+      'schedules a one shot notification without repeat components',
+      () async {
+        final scheduledAt = DateTime.now().add(const Duration(days: 1));
+        final notification = buildNotification(id: '10', type: 'orders');
+
+        await service.schedule(
+          ScheduledAppNotification(
+            notification: notification,
+            scheduledAt: scheduledAt,
+          ),
+        );
+
+        final arguments = _arguments(plugin.lastCall('zonedSchedule')!);
+        expect(arguments['id'], notification.notificationId);
+        expect(arguments['title'], 'Title');
+        expect(arguments['payload'], '');
+        expect(arguments.containsKey('matchDateTimeComponents'), isFalse);
+      },
+    );
+
+    test('maps daily and weekly repeats', () async {
+      final scheduledAt = DateTime.now().add(const Duration(days: 1));
+
+      await service.schedule(
+        ScheduledAppNotification(
+          notification: buildNotification(id: '11'),
+          scheduledAt: scheduledAt,
+          repeat: NotificationRepeat.daily,
+        ),
+      );
+      expect(
+        _arguments(
+          plugin.lastCall('zonedSchedule')!,
+        )['matchDateTimeComponents'],
+        DateTimeComponents.time.index,
+      );
+
+      await service.schedule(
+        ScheduledAppNotification(
+          notification: buildNotification(id: '12'),
+          scheduledAt: scheduledAt,
+          repeat: NotificationRepeat.weekly,
+        ),
+      );
+      expect(
+        _arguments(
+          plugin.lastCall('zonedSchedule')!,
+        )['matchDateTimeComponents'],
+        DateTimeComponents.dayOfWeekAndTime.index,
+      );
+    });
+
+    test('rejects a time in the past', () async {
+      await expectLater(
+        service.schedule(
+          ScheduledAppNotification(
+            notification: buildNotification(id: '13'),
+            scheduledAt: DateTime(2000),
+          ),
+        ),
+        throwsA(isA<NotificationKitException>()),
+      );
+      expect(plugin.lastCall('zonedSchedule'), isNull);
+    });
+
+    test('translates the exact alarm platform error', () async {
+      plugin.zonedScheduleError = PlatformException(
+        code: 'exact_alarms_not_permitted',
+      );
+
+      await expectLater(
+        service.schedule(
+          ScheduledAppNotification(
+            notification: buildNotification(id: '14'),
+            scheduledAt: DateTime.now().add(const Duration(days: 1)),
+          ),
+        ),
+        throwsA(
+          isA<NotificationKitException>().having(
+            (NotificationKitException error) => error.message,
+            'message',
+            contains('Exact alarms'),
+          ),
+        ),
+      );
+    });
+
+    test('rethrows unrelated platform errors', () async {
+      plugin.zonedScheduleError = PlatformException(code: 'boom');
+
+      await expectLater(
+        service.schedule(
+          ScheduledAppNotification(
+            notification: buildNotification(id: '15'),
+            scheduledAt: DateTime.now().add(const Duration(days: 1)),
+          ),
+        ),
+        throwsA(isA<PlatformException>()),
+      );
+    });
+
+    test('enforces the iOS pending limit', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      FlutterLocalNotificationsPlatform.instance =
+          IOSFlutterLocalNotificationsPlugin();
+      plugin.pending = <Map<String, Object?>>[
+        for (var index = 0; index < 64; index++) <String, Object?>{'id': index},
+      ];
+
+      await expectLater(
+        service.schedule(
+          ScheduledAppNotification(
+            notification: buildNotification(id: '16'),
+            scheduledAt: DateTime.now().add(const Duration(days: 1)),
+          ),
+        ),
+        throwsA(isA<NotificationScheduleLimitException>()),
+      );
+      expect(plugin.lastCall('zonedSchedule'), isNull);
+    });
+
+    test('does not apply the iOS limit on Android', () async {
+      plugin.pending = <Map<String, Object?>>[
+        for (var index = 0; index < 100; index++)
+          <String, Object?>{'id': index},
+      ];
+
+      await service.schedule(
+        ScheduledAppNotification(
+          notification: buildNotification(id: '17'),
+          scheduledAt: DateTime.now().add(const Duration(days: 1)),
+        ),
+      );
+
+      expect(plugin.lastCall('zonedSchedule'), isNotNull);
+    });
+  });
+
+  group('cancel and pending', () {
+    test('cancels one notification', () async {
+      await service.cancel(42);
+
+      expect(_arguments(plugin.lastCall('cancel')!)['id'], 42);
+    });
+
+    test('cancels everything', () async {
+      await service.cancelAll();
+
+      expect(plugin.lastCall('cancelAll'), isNotNull);
+    });
+
+    test('returns the pending ids', () async {
+      plugin.pending = <Map<String, Object?>>[
+        <String, Object?>{'id': 11},
+        <String, Object?>{'id': 22},
+      ];
+
+      expect(await service.pendingNotificationIds(), <int>[11, 22]);
+    });
+  });
+
+  group('links', () {
+    test('returns no launch link when the app was not launched', () async {
+      expect(await service.initialLink(), isNull);
+    });
+
+    test('parses the launch payload', () async {
+      plugin.launchDetails = <String, Object?>{
+        'notificationLaunchedApp': true,
+        'notificationResponse': <String, Object?>{
+          'notificationId': 1,
+          'payload': '{"route":"/orders/42"}',
+          'notificationResponseType': 0,
+        },
+      };
+
+      final link = await service.initialLink();
+
+      expect(link?.route, '/orders/42');
+    });
+
+    test('treats an empty launch payload as no link', () async {
+      plugin.launchDetails = <String, Object?>{
+        'notificationLaunchedApp': true,
+        'notificationResponse': <String, Object?>{
+          'notificationId': 1,
+          'payload': '',
+          'notificationResponseType': 0,
+        },
+      };
+
+      expect(await service.initialLink(), isNull);
+    });
+
+    test('emits taps that arrive while the app is running', () async {
+      await service.initialize();
+      final linkFuture = service.links.first;
+
+      await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .handlePlatformMessage(
+            _notificationsChannel.name,
+            const StandardMethodCodec().encodeMethodCall(
+              const MethodCall(
+                'didReceiveNotificationResponse',
+                <String, Object?>{
+                  'notificationId': 5,
+                  'actionId': null,
+                  'input': null,
+                  'payload': '{"route":"/orders/5"}',
+                  'notificationResponseType': 0,
+                },
+              ),
+            ),
+            null,
+          );
+
+      final link = await linkFuture;
+      expect(link.route, '/orders/5');
+    });
+
+    test('ignores taps with an invalid payload', () async {
+      await service.initialize();
+      var emitted = false;
+      final subscription = service.links.listen((_) => emitted = true);
+
+      await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .handlePlatformMessage(
+            _notificationsChannel.name,
+            const StandardMethodCodec().encodeMethodCall(
+              const MethodCall(
+                'didReceiveNotificationResponse',
+                <String, Object?>{
+                  'notificationId': 6,
+                  'actionId': null,
+                  'input': null,
+                  'payload': 'not json',
+                  'notificationResponseType': 0,
+                },
+              ),
+            ),
+            null,
+          );
+      await Future<void>.delayed(Duration.zero);
+
+      expect(emitted, isFalse);
+      expect(logger.warnings, hasLength(1));
+      await subscription.cancel();
+    });
+  });
+
+  group('permissions', () {
+    test('maps every platform permission status', () async {
+      const expected = <int, NotificationPermissionStatus>{
+        0: NotificationPermissionStatus.denied,
+        1: NotificationPermissionStatus.granted,
+        2: NotificationPermissionStatus.permanentlyDenied,
+        3: NotificationPermissionStatus.granted,
+        4: NotificationPermissionStatus.permanentlyDenied,
+        5: NotificationPermissionStatus.granted,
+      };
+
+      for (final entry in expected.entries) {
+        permissions.status = entry.key;
+        expect(await service.permissionStatus(), entry.value);
+      }
+    });
+
+    test('maps a requested permission', () async {
+      permissions.requestResult = <int, int>{17: 0};
+
+      expect(
+        await service.requestPermission(),
+        NotificationPermissionStatus.denied,
+      );
+    });
+
+    test('opens the notification settings', () async {
+      expect(await service.openNotificationSettings(), isTrue);
+
+      permissions.openSettingsResult = false;
+      expect(await service.openNotificationSettings(), isFalse);
+    });
+  });
+
+  group('exact alarms', () {
+    test('reads and requests the Android permission', () async {
+      plugin.exactAlarmPermission = true;
+      expect(await service.canScheduleExactNotifications(), isTrue);
+
+      plugin.exactAlarmPermission = false;
+      expect(await service.canScheduleExactNotifications(), isFalse);
+      expect(await service.requestExactAlarmsPermission(), isFalse);
+    });
+
+    test('treats a missing Android result as allowed', () async {
+      plugin.exactAlarmPermission = null;
+
+      expect(await service.canScheduleExactNotifications(), isTrue);
+    });
+
+    test('returns true off Android without calling the plugin', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      FlutterLocalNotificationsPlatform.instance =
+          IOSFlutterLocalNotificationsPlugin();
+
+      expect(await service.canScheduleExactNotifications(), isTrue);
+      expect(await service.requestExactAlarmsPermission(), isTrue);
+      expect(plugin.lastCall('canScheduleExactNotifications'), isNull);
+      expect(plugin.lastCall('requestExactAlarmsPermission'), isNull);
+    });
+  });
+}
