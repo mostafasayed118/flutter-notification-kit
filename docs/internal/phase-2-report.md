@@ -55,6 +55,8 @@ package lock file stays ignored.
 
 ## Tests and coverage
 
+full suite run after last code change: yes, package suite re-run after the sound move, 107 tests, 403/444 lines, 90.77 percent.
+
 Example suite: `flutter test` passes with 18 tests.
 
 | Group | Tests |

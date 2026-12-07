@@ -51,6 +51,8 @@ committed in Phase 2.
 
 ## Tests and coverage
 
+full suite run after last code change: yes, local full run, 107 tests, 403/444 lines, 90.77 percent.
+
 `flutter test --coverage` passes with 107 tests.
 
 | Group | Tests |

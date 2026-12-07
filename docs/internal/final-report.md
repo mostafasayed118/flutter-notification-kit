@@ -38,6 +38,10 @@ The final report is a docs only follow-up commit on the same branch.
 
 ## Verification
 
+full suite run after last code change: yes, CI run #2 on `be89087` (package
+gates passed). The last code change was `2be460b`; `be89087` is docs only, and
+CI run #2 ran the full package suite on `be89087`.
+
 Package, from `flutter test --coverage`:
 
 - 107 tests pass.
@@ -53,8 +57,19 @@ Example:
 - `flutter build apk --debug` succeeds locally. The APK contains the four raw
   sound resources and the status bar icon.
 
+CI for the head commit `be89087`, run
+[47942068403](https://github.com/mostafasayed118/flutter-notification-kit/actions/runs/47942068403),
+is the authoritative run:
+
+| Job | Result |
+| --- | --- |
+| Package gates | Pass, 43s |
+| Example gates | Pass, 1m1s |
+| Example Android build | Pass, 3m28s |
+
 CI on `9deac0a`, run
-[47941177401](https://github.com/mostafasayed118/flutter-notification-kit/actions/runs/47941177401):
+[47941177401](https://github.com/mostafasayed118/flutter-notification-kit/actions/runs/47941177401),
+is kept as history only:
 
 | Job | Result |
 | --- | --- |
@@ -83,13 +98,18 @@ The package job enforces the 80 percent coverage floor with an lcov line count.
 - The 13 pharmacy types are example configuration only. The package treats the
   notification type as an application defined string.
 
-## Follow-up work
+## Owner follow-up
 
-- Build and run the example on macOS to validate the iOS delegate, sounds, and
-  resource entries.
-- Smoke test the Android example on a physical device, including a 10 second
-  scheduled notification and the exact alarm refusal path.
+- Device run on the Infinix X6882 phone with the example app. Cover the
+  permission dialogs, scheduled delivery, and launcher badge behavior.
+- One macOS build to validate the iOS delegate and the bundled sounds.
 - Review and merge the draft PR when the owner is ready. Merging is an owner
   decision and was intentionally not done.
+- The `bloc` family pin (9.2.2 / 9.1.2 / 10.0.1) is a toolchain constraint
+  because the newest releases need Dart 3.14, and it must be revisited when
+  Dart 3.14 lands.
+
+## Follow-up work
+
 - If the package is published to pub.dev later, add a changelog and the
   remaining publishing metadata. This was outside the requested scope.
