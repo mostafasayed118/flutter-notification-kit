@@ -1,0 +1,102 @@
+import 'package:flutter_notification_kit/flutter_notification_kit.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/test_notification_logger.dart';
+
+void main() {
+  group('NotificationLink.tryParse', () {
+    test('returns null for null, empty and whitespace payloads', () {
+      final logger = TestNotificationLogger();
+
+      expect(NotificationLink.tryParse(null, logger: logger), isNull);
+      expect(NotificationLink.tryParse('', logger: logger), isNull);
+      expect(NotificationLink.tryParse('   ', logger: logger), isNull);
+      expect(logger.warnings, isEmpty);
+    });
+
+    test('parses a route and arguments', () {
+      final link = NotificationLink.tryParse(
+        '{"route":"/orders/42","arguments":{"tab":"history"}}',
+      );
+
+      expect(link, isNotNull);
+      expect(link!.route, '/orders/42');
+      expect(link.arguments, <String, Object?>{'tab': 'history'});
+    });
+
+    test('defaults arguments to an empty map', () {
+      final link = NotificationLink.tryParse('{"route":"/home"}');
+
+      expect(link, isNotNull);
+      expect(link!.arguments, isEmpty);
+    });
+
+    test('returns null when the route is missing or empty', () {
+      final logger = TestNotificationLogger();
+
+      expect(
+        NotificationLink.tryParse('{"arguments":{}}', logger: logger),
+        isNull,
+      );
+      expect(NotificationLink.tryParse('{"route":""}', logger: logger), isNull);
+      expect(logger.warnings, hasLength(2));
+    });
+
+    test('returns null when the route is not a string', () {
+      final logger = TestNotificationLogger();
+
+      expect(NotificationLink.tryParse('{"route":42}', logger: logger), isNull);
+      expect(logger.warnings, hasLength(1));
+    });
+
+    test('returns null for routes that are not absolute app paths', () {
+      final logger = TestNotificationLogger();
+
+      expect(
+        NotificationLink.tryParse('{"route":"orders/42"}', logger: logger),
+        isNull,
+      );
+      expect(logger.warnings, hasLength(1));
+    });
+
+    test('returns null and warns for invalid JSON', () {
+      final logger = TestNotificationLogger();
+
+      expect(NotificationLink.tryParse('not-json', logger: logger), isNull);
+      expect(logger.warnings, hasLength(1));
+    });
+
+    test('returns null and warns when JSON is not an object', () {
+      final logger = TestNotificationLogger();
+
+      expect(NotificationLink.tryParse('[1,2]', logger: logger), isNull);
+      expect(logger.warnings, hasLength(1));
+    });
+
+    test('keeps the link but warns when arguments are not a map', () {
+      final logger = TestNotificationLogger();
+      final link = NotificationLink.tryParse(
+        '{"route":"/home","arguments":"nope"}',
+        logger: logger,
+      );
+
+      expect(link, isNotNull);
+      expect(link!.route, '/home');
+      expect(link.arguments, isEmpty);
+      expect(logger.warnings, hasLength(1));
+    });
+  });
+
+  test('supports value equality', () {
+    const first = NotificationLink(
+      route: '/orders/42',
+      arguments: <String, Object?>{'tab': 'history'},
+    );
+    const second = NotificationLink(
+      route: '/orders/42',
+      arguments: <String, Object?>{'tab': 'history'},
+    );
+
+    expect(first, second);
+  });
+}

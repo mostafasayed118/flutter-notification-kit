@@ -1,0 +1,12 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  exclude:
+    - build/**
+    - example/**
+
+linter:
+  rules:
+    always_declare_return_types: true
+    prefer_initializing_formals: false
+    prefer_single_quotes: true
