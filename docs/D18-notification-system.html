@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>نظام الاشعارات داخل التطبيق · Pharmacy Platform</title>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Sans+Arabic:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --paper: #f5f5f5; --ink: #2d3142; --muted: #4f5d75; --soft: #6b7280;
+  --accent: #bf4520; --rule: rgba(45,49,66,0.12);
+  --sans: 'Geist', 'Noto Sans Arabic', system-ui, sans-serif;
+  --serif: 'Instrument Serif', 'Noto Sans Arabic', serif;
+  --mono: 'Geist Mono', 'Noto Sans Arabic', ui-monospace, monospace;
+}
+body { font-family: var(--sans); background: var(--paper); color: var(--ink); min-height: 100vh; padding: 3rem 2rem; display: flex; justify-content: center; }
+.frame { max-width: 1360px; width: 100%; }
+.eyebrow { font-family: var(--mono); font-size: 0.66rem; font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase; color: var(--muted); margin-bottom: 0.5rem; }
+h1 { font-family: 'Noto Sans Arabic', 'Geist', system-ui, sans-serif; font-size: clamp(1.55rem, 1.9vw + 0.7rem, 2.05rem); font-weight: 600; line-height: 1.5; color: var(--ink); max-width: 1000px; margin-left: auto; }
+.h1-en { font-family: var(--serif); font-style: italic; font-size: 1.02rem; color: var(--muted); margin-top: 0.1rem; text-align: right; max-width: 1000px; margin-left: auto; }
+.subtitle { font-family: 'Noto Sans Arabic', 'Segoe UI', Tahoma, sans-serif; font-size: 0.98rem; line-height: 1.8; color: var(--muted); margin: 0.85rem 0 1.4rem auto; max-width: 1000px; }
+h2 { font-family: var(--mono); font-size: 0.72rem; font-weight: 500; letter-spacing: 0.14em; color: var(--muted); margin: 1.6rem 0 0.6rem; text-transform: uppercase; }
+.diagram-container { width: 100%; overflow-x: auto; }
+svg { width: 100%; height: auto; display: block; }
+.types-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.types-panel { border-radius: 6px; overflow: hidden; }
+.types-panel > .panel-head { background: var(--ink); color: var(--paper); font-size: 0.85rem; font-weight: 600; text-align: center; padding: 0.7rem 0.5rem; }
+.type-row { display: flex; justify-content: space-between; align-items: center; gap: 1rem; background: #ffffff; border: 1px solid var(--rule); border-radius: 4px; padding: 0.6rem 0.9rem; margin-top: 0.45rem; font-size: 0.9rem; }
+.type-row .type-target { color: var(--muted); font-size: 0.85rem; white-space: nowrap; }
+.note-box { border: 1.2px solid var(--accent); border-radius: 6px; background: #ffffff; padding: 1rem 1.2rem; margin-top: 0.9rem; text-align: center; }
+.note-box h3 { font-size: 0.95rem; margin-bottom: 0.5rem; }
+.note-box p { color: var(--muted); font-size: 0.88rem; line-height: 1.8; }
+.types-foot { margin-top: 0.8rem; color: var(--soft); font-size: 0.8rem; line-height: 1.7; text-align: center; }
+@media (max-width: 900px) {
+  body { padding: 1.5rem 1rem; }
+  .types-grid { grid-template-columns: 1fr; }
+  .frame { max-width: 100%; }
+}
+@media (max-width: 700px) {
+  /* الرسوم التخطيطية لا تصغر عن 700px على الموبايل، بل تتمرر افقيا داخل اطارها، حتى يبقى النص مقروءا */
+  .diagram-container svg { min-width: 700px; }
+}
+.footer { margin-top: 1.35rem; padding-top: 0.7rem; border-top: 1px solid var(--rule); font-family: var(--mono); font-size: 0.7rem; line-height: 1.65; color: var(--soft); }
+@media print { .diagram-container { overflow-x: visible; } svg { min-width: 0; } }
+</style>
+</head>
+<body>
+<div class="frame">
+  <div class="eyebrow">D18 · NOTIFICATION SYSTEM · PROPOSAL</div>
+  <h1>نظام الاشعارات داخل التطبيق: اشعارات محلية فقط، بلا Push</h1>
+  <div class="h1-en">Local notifications only, no push</div>
+  <p class="subtitle">الـ Backend يولد الحدث، والتطبيق يجلبه عبر API ويعرضه في قائمة داخلية ويظهره كاشعار محلي بصوت واهتزاز وشارة. لا FCM ولا APNs، بقرار الفريق. ثلاث رسوم: التصميم العام، وانواع الاشعارات، وسير العمل خطوة بخطوة.</p>
+
+  <h2>الشكل 1 · التصميم العام للنظام</h2>
+  <div class="diagram-container">
+  <svg viewBox="0 0 1280 520" role="img" aria-labelledby="d18-a-title d18-a-desc" xmlns="http://www.w3.org/2000/svg">
+    <title id="d18-a-title">التصميم العام لنظام الاشعارات</title>
+    <desc id="d18-a-desc">الحدث ياتي من Backend API او من Mock، يمر بمصادر البيانات والمستودع والـ Cubit الى واجهة القائمة، والـ Cubit يشغل خدمة الاشعارات المحلية التي تعرض الصوت والاهتزاز والشارة على نظام التشغيل. لا Push.</desc>
+    <defs>
+      <marker id="d18-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2d3142"/></marker>
+    </defs>
+    <rect width="100%" height="100%" fill="#f5f5f5"/>
+    <!-- right column: sources -->
+    <rect x="980" y="36" width="260" height="46" rx="6" fill="#ffffff" stroke="#bf4520" stroke-width="1.2"/>
+    <text x="1110" y="65" fill="#bf4520" font-size="11" font-weight="600" font-family="'Geist', 'Noto Sans Arabic', system-ui, sans-serif" text-anchor="middle">Push / FCM · ملغي بقرار</text>
+    <rect x="980" y="112" width="260" height="92" rx="6" fill="#ffffff" stroke="rgba(45,49,66,0.25)" stroke-width="1"/>
+    <text x="1110" y="146" fill="#2d3142" font-size="12.5" font-weight="600" font-family="'Geist Mono', 'Noto Sans Arabic', ui-monospace, monospace" text-anchor="middle">Backend API</text>
+    <text x="1110" y="170" fill="#4f5d75" font-size="10.5" font-weight="400" font-family="'Geist', 'Noto Sans Arabic', system-ui, sans-serif" text-anchor="middle">Swagger / OpenAPI · مصدر الاحداث</text>
+    <rect x="980" y="252" width="260" height="92" rx="6" fill="#ffffff" stroke="rgba(45,49,66,0.25)" stroke-width="1"/>
+    <text x="1110" y="286" fill="#2d3142" font-size="12.5" font-weight="600" font-family="'Geist Mono', 'Noto Sans Arabic', ui-monospace, monospace" text-anchor="middle">Mock DataSource</text>
+    <text x="1110" y="310" fill="#4f5d75" font-size="10.5" font-weight="400" font-family="'Geist', 'Noto Sans Arabic', system-ui, sans-serif" text-anchor="middle">الان: بيانات وهمية لكل الانواع</text>
+    <!-- middle column: app stack -->
+    <rect x="380" y="36" width="540" height="80" rx="6" fill="#ffffff" stroke="rgba(45,49,66,0.25)" stroke-width="1"/>
+    <text x="650" y="70" fill="#2d3142" font-size="12.5" font-weight="600" font-family="'Geist Mono', 'Noto Sans Arabic', ui-monospace, monospace" text-anchor="middle">NotificationsPage · Tile · Badge</text>
+    <text x="650" y="94" fill="#4f5d75" font-size="10.5" font-weight="400" font-family="'Geist', 'Noto Sans Arabic', system-ui, sans-serif" text-anchor="middle">واجهة: قائمة، وحالات، وشارة غير المقروء</text>
+    <rect x="380" y="146" width="540" height="80" rx="6" fill="#ffffff" stroke="rgba(45,49,66,0.25)" stroke-width="1"/>
+    <text x="650" y="180" fill="#2d3142" font-size="12.5" font-weight="600" font-family="'Geist Mono', 'Noto Sans Arabic', ui-monospace, monospace" text-anchor="middle">NotificationsCubit + UseCases</text>
+    <text x="650" y="204" fill="#4f5d75" font-size="10.5" font-weight="400" font-family="'Geist', 'Noto Sans Arabic', system-ui, sans-serif" text-anchor="middle">الحالة: تحميل، وقائمة، وفارغة، وخطا</text>
+    <rect x="380" y="256" width="540" height="80" rx="6" fill="#ffffff" stroke="rgba(45,49,66,0.25)" stroke-width="1"/>
+    <text x="650" y="290" fill="#2d3142" font-size="12.5" font-weight="600" font-family="'Geist Mono', 'Noto Sans Arabic', ui-monospace, monospace" text-anchor="middle">NotificationRepository + Entity</text>
+    <text x="650" y="314" fill="#4f5d75" font-size="10.5" font-weight="400" font-family="'Geist', 'Noto Sans Arabic', system-ui, sans-serif" text-anchor="middle">الكيان: نوع، ونص، ورابط، ومقروء، ووقت</text>
+    <rect x="380" y="366" width="540" height="80" rx="6" fill="#ffffff" stroke="rgba(45,49,66,0.25)" stroke-width="1"/>
+    <text x="650" y="400" fill="#2d3142" font-size="12.5" font-weight="600" font-family="'Geist Mono', 'Noto Sans Arabic', ui-monospace, monospace" text-anchor="middle">RemoteDataSource · LocalDataSource</text>
+    <text x="650" y="424" fill="#4f5d75" font-size="10.5" font-weight="400" font-family="'Geist', 'Noto Sans Arabic', system-ui, sans-serif" text-anchor="middle">Retrofit لاحقا · كاش hive_ce للبيانات غير الحساسة</text>
+    <!-- left column: local service + OS -->
+    <rect x="40" y="146" width="280" height="92" rx="6" fill="#ffffff" stroke="rgba(45,49,66,0.25)" stroke-width="1"/>
+    <text x="180" y="180" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist Mono', 'Noto Sans Arabic', ui-monospace, monospace" text-anchor="middle">LocalNotificationService</text>
+    <text x="180" y="204" fill="#4f5d75" font-size="10" font-weight="400" font-family="'Geist', 'Noto Sans Arabic', system-ui, sans-serif" text-anchor="middle">flutter_local_notifications + timezone</text>
+    <rect x="40" y="286" width="280" height="92" rx="6" fill="#2d3142"/>
+    <text x="180" y="320" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans Arabic', system-ui, sans-serif" text-anchor="middle">نظام التشغيل</text>
+    <text x="180" y="344" fill="#f5f5f5" font-size="10.5" font-weight="400" font-family="'Geist', 'Noto Sans Arabic', system-ui, sans-serif" text-anchor="middle">صوت + اهتزاز + شارة iOS</text>
+    <!-- arrows: sources to data -->
+    <path d="M 980,158 H 960 V 396 H 920" fill="none" stroke="#2d3142" stroke-width="1.4" marker-end="url(#d18-arrow)"/>
+    <path d="M 980,298 H 940 V 426 H 920" fill="none" stroke="#2d3142" stroke-width="1.4" marker-end="url(#d18-arrow)"/>
+    <rect x="938" y="176" width="44" height="18" fill="#f5f5f5"/>
+    <text x="960" y="189" fill="#4f5d75" font-size="9" font-weight="500" font-family="'Geist', 'Noto Sans Arabic', system-ui, sans-serif" text-anchor="middle">احداث</text>
+    <!-- arrows: up the stack -->
+    <line x1="650" y1="366" x2="650" y2="340" stroke="#2d3142" stroke-width="1.4" marker-end="url(#d18-arrow)"/>
+    <line x1="650" y1="256" x2="650" y2="230" stroke="#2d3142" stroke-width="1.4" marker-end="url(#d18-arrow)"/>
+    <line x1="650" y1="146" x2="650" y2="120" stroke="#2d3142" stroke-width="1.4" marker-end="url(#d18-arrow)"/>
+    <!-- arrows: cubit to service to OS -->
+    <line x1="380" y1="186" x2="324" y2="186" stroke="#2d3142" stroke-width="1.4" marker-end="url(#d18-arrow)"/>
+    <line x1="180" y1="238" x2="180" y2="282" stroke="#2d3142" stroke-width="1.4" marker-end="url(#d18-arrow)"/>
+    <rect x="322" y="176" width="56" height="18" fill="#f5f5f5"/>
+    <text x="350" y="189" fill="#4f5d75" font-size="9" font-weight="500" font-family="'Geist', 'Noto Sans Arabic', system-ui, sans-serif" text-anchor="middle">اعرض</text>
+    <!-- legend -->
+    <text x="640" y="492" fill="#6b7280" font-size="9" font-weight="400" font-family="'Geist', 'Noto Sans Arabic', system-ui, sans-serif" text-anchor="middle">LEGEND · الحدث ياتي من اليمين، يصعد في الوسط، ويعرض على اليسار · اطار برتقالي = ملغي</text>
+  </svg>
+  </div>
+
+  <h2>الشكل 2 · انواع الاشعارات: 13 نوعا، ولا نوع زيادة</h2>
+  <div class="types-grid">
+    <div class="types-panel">
+      <div class="panel-head">الصيدلي · 10 انواع (ص 18)</div>
+      <div class="type-row"><span>تفعيل الحساب او رفضه</span><span class="type-target">حالة الحساب</span></div>
+      <div class="type-row"><span>تاكيد الطلب</span><span class="type-target">تفاصيل الطلب</span></div>
+      <div class="type-row"><span>رفض الطلب مع السبب</span><span class="type-target">تفاصيل الطلب</span></div>
+      <div class="type-row"><span>تعديل الكميات من المخزن</span><span class="type-target">تفاصيل الطلب</span></div>
+      <div class="type-row"><span>تغير حالة الطلب</span><span class="type-target">تفاصيل الطلب</span></div>
+      <div class="type-row"><span>تغير سعر صنف في السلة</span><span class="type-target">السلة</span></div>
+      <div class="type-row"><span>توفر صنف كان عليه تنبيه</span><span class="type-target">نتائج البحث</span></div>
+      <div class="type-row"><span>عروض ترويجية معتمدة</span><span class="type-target">العروض</span></div>
+      <div class="type-row"><span>رد على اعتراض او مرتجع</span><span class="type-target">سجل الاعتراض</span></div>
+      <div class="type-row"><span>تنبيهات النظام المهمة</span><span class="type-target">حسب المحتوى</span></div>
+    </div>
+    <div class="types-panel">
+      <div class="panel-head">المريض · 3 انواع (ص 25)</div>
+      <div class="type-row"><span>رد جديد من صيدلية</span><span class="type-target">تفاصيل الطلب (الردود)</span></div>
+      <div class="type-row"><span>تغير حالة الطلب</span><span class="type-target">تفاصيل الطلب</span></div>
+      <div class="type-row"><span>اشعارات النظام المهمة</span><span class="type-target">حسب المحتوى</span></div>
+      <div class="note-box">
+        <h3>قاعدة النوع غير المعروف</h3>
+        <p>لو وصل اشعار بنوع غير معروف، يظهر في القائمة بلا رابط، ولا ينكسر التطبيق، ويسجل تحذير في السجلات. نوع جديد من الـ Backend لا يكسر التطبيق ابدا.</p>
+      </div>
+    </div>
+  </div>
+  <p class="types-foot">كل الانواع احداث من الـ Backend عبر API · لا نوع يولد محليا الا التذكير المجدول المقترح، وهو يحتاج موافقة السينيور</p>
+
+  <h2>الشكل 3 · سير العمل داخل التطبيق</h2>
+  <div class="diagram-container">
+  <svg viewBox="0 0 1280 640" role="img" aria-labelledby="d18-c-title d18-c-desc" xmlns="http://www.w3.org/2000/svg">
+    <title id="d18-c-title">سير عمل الاشعار داخل التطبيق</title>
+    <desc id="d18-c-desc">ثماني خطوات من حدث الـ Backend حتى تحديث الحالة كمقروء، مع فرع متقطع للتذكير المجدول المقترح الذي يحتاج موافقة السينيور.</desc>
+    <defs>
+      <marker id="d18-arrow2" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2d3142"/></marker>
+    </defs>
+    <rect width="100%" height="100%" fill="#f5f5f5"/>
+    <g font-family="'Geist', 'Noto Sans Arabic', system-ui, sans-serif" font-size="12.5" fill="#2d3142" text-anchor="middle">
+      <rect x="280" y="24" width="720" height="52" rx="6" fill="#ffffff" stroke="rgba(45,49,66,0.25)" stroke-width="1"/><text x="640" y="57">1 · Backend : حدث جديد: تغير حالة طلب، رد صيدلية، تعديل كمية</text>
+      <rect x="280" y="98" width="720" height="52" rx="6" fill="#ffffff" stroke="rgba(45,49,66,0.25)" stroke-width="1"/><text x="640" y="131">2 · Data : جلب القائمة من API (او من Mock الان)</text>
+      <rect x="280" y="172" width="720" height="52" rx="6" fill="#ffffff" stroke="rgba(45,49,66,0.25)" stroke-width="1"/><text x="640" y="205">3 · Data : حفظ في الكاش وتحديث الحالة</text>
+      <rect x="280" y="246" width="720" height="52" rx="6" fill="#ffffff" stroke="rgba(45,49,66,0.25)" stroke-width="1"/><text x="640" y="279">4 · State : Cubit يحدث القائمة وشارة غير المقروء</text>
+      <rect x="280" y="320" width="720" height="52" rx="6" fill="#ffffff" stroke="#bf4520" stroke-width="1.4"/><text x="640" y="353">5 · Service : عرض اشعار محلي: صوت + اهتزاز + شارة</text>
+      <rect x="280" y="394" width="720" height="52" rx="6" fill="#ffffff" stroke="rgba(45,49,66,0.25)" stroke-width="1"/><text x="640" y="427">6 · User : المستخدم يضغط على الاشعار</text>
+      <rect x="280" y="468" width="720" height="52" rx="6" fill="#ffffff" stroke="rgba(45,49,66,0.25)" stroke-width="1"/><text x="640" y="501">7 · UI : Deep link يفتح الصفحة المرتبطة بالاشعار</text>
+      <rect x="280" y="542" width="720" height="52" rx="6" fill="#2d3142"/><text x="640" y="575" fill="#f5f5f5">8 · State : تحديث الاشعار كمقروء، والشارة تنقص</text>
+    </g>
+    <g stroke="#2d3142" stroke-width="1.4">
+      <line x1="640" y1="76" x2="640" y2="94" marker-end="url(#d18-arrow2)"/>
+      <line x1="640" y1="150" x2="640" y2="168" marker-end="url(#d18-arrow2)"/>
+      <line x1="640" y1="224" x2="640" y2="242" marker-end="url(#d18-arrow2)"/>
+      <line x1="640" y1="298" x2="640" y2="316" marker-end="url(#d18-arrow2)"/>
+      <line x1="640" y1="372" x2="640" y2="390" marker-end="url(#d18-arrow2)"/>
+      <line x1="640" y1="446" x2="640" y2="464" marker-end="url(#d18-arrow2)"/>
+      <line x1="640" y1="520" x2="640" y2="538" marker-end="url(#d18-arrow2)"/>
+    </g>
+    <!-- scheduled branch -->
+    <rect x="40" y="320" width="200" height="52" rx="6" fill="#ffffff" stroke="#bf4520" stroke-width="1.2" stroke-dasharray="5 4"/>
+    <text x="140" y="343" fill="#2d3142" font-size="10.5" font-weight="600" font-family="'Geist', 'Noto Sans Arabic', system-ui, sans-serif" text-anchor="middle">تذكير مجدول</text>
+    <text x="140" y="361" fill="#4f5d75" font-size="9.5" font-weight="400" font-family="'Geist', 'Noto Sans Arabic', system-ui, sans-serif" text-anchor="middle">مقترح، يحتاج موافقة</text>
+    <line x1="240" y1="346" x2="276" y2="346" stroke="#bf4520" stroke-width="1.2" stroke-dasharray="5 4" marker-end="url(#d18-arrow2)"/>
+    <text x="640" y="626" fill="#6b7280" font-size="9.5" font-weight="400" font-family="'Geist', 'Noto Sans Arabic', system-ui, sans-serif" text-anchor="middle">LEGEND · الخطوة 5 هي نقطة العرض على النظام · الفرع المتقطع ليس متطلبا، بل مقترح للسينيور</text>
+  </svg>
+  </div>
+
+  <div class="footer">PROPOSAL · D18 · المصدر: NOTIFICATION_FEATURE_PLAN.md والوثيقة (ص 18 و ص 25) · اشعارات محلية فقط، بلا Push، بقرار الفريق 2026-12-06 · الاصوات المقترحة في assets/sounds/ · يحتاج موافقة السينيور قبل اول PR.</div>
+</div>
+</body>
+</html>
