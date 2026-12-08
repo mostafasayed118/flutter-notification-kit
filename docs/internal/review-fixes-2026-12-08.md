@@ -208,23 +208,25 @@ after the last code change.
 ### Coverage
 
 ```text
-lines_hit=428
-lines_found=471
-coverage=90.87%
+gate run:   lines_hit=428, lines_found=471, coverage=90.87%
+repeat run: lines_hit=427, lines_found=471, coverage=90.66%
 ```
 
-The package coverage floor is 80 percent. The measured value is 90.87 percent.
+The package coverage floor is 80 percent. Both runs passed all 116 tests. The
+one line difference is nondeterministic coverage collection in the suite, and
+both values clear the floor.
 
 ### Full suite field
 
 ```text
 full suite run after last code change: yes
 code commit tested: d82cb91e6392615250224d67676b8945962d2e3a
-package: 116 passed, 90.87 percent
+package: 116 passed, 90.87 percent (repeat 90.66 percent)
 example: 31 passed
 ```
 
-No code changed after these runs. This report is the only later commit.
+No code changed after these runs. The only later commits are docs updates to
+this report.
 
 ## Device verification, Infinix X6882
 
