@@ -2,15 +2,19 @@
 
 Branch: `feat/review-fixes-2026-12-08`
 Base: `master` at `512f9c8`
-Code commit: `d82cb91e6392615250224d67676b8945962d2e3a`
-CI-verified head: `c5d9c26cca5f5c42e8ab8d6988a61a58dbf0d9c2`
+Code commits: `d82cb91e6392615250224d67676b8945962d2e3a` (review fixes) and
+`63f37237912652ab7db9acc78540ba0079b0539c` (demo fail-remote toggle)
+CI-verified head: `708f82fca1a3444dfb6b02fd14fd955513fc4971`
 Draft PR: https://github.com/mostafasayed118/flutter-notification-kit/pull/6
-Status: open draft, not merged. `master` was not changed. CI run #12 is green
-on `c5d9c26`. Merge is not approved by this report; the owner decides.
+Status: open draft, not merged. `master` was not changed. CI run #13 is green
+on `708f82f`. The toggle commit and the stale-cache device verification came
+after that run; their local and device evidence is recorded below. Merge is not
+approved by this report; the owner decides.
 
-CI verdict: PASS on run #12 at `c5d9c26`. Package gates, Example gates, and
-Example Android build all succeeded. See the CI runs section for the job
-durations. This report does not approve the merge.
+CI verdict: PASS on run #13 at `708f82f`. Package gates, Example gates, and
+Example Android build all succeeded. The new head after this report needs its
+own CI run before merge. See the CI runs section for the job durations. This
+report does not approve the merge.
 
 ## Diagnostic verdict
 
@@ -22,15 +26,16 @@ id rule and without changing the bloc pins.
 ## Build and device
 
 - Debug APK: `example/build/app/outputs/flutter-apk/app-debug.apk`
-- SHA-256: `8E957CCB16C04B96D65172127B274E4D9F8D9E658430D863402023CD3DEDAA8F`
-- Size: 195,452,548 bytes, measured with `Get-Item` after the run.
-- Build: `flutter build apk --debug` in `example/`, after the final source and
-  format changes, before the code commit.
+- SHA-256: `9F67533A312D4C65E42CBDC9C03CA6335855D5F643B0D6B4F10965D3F186A2F3`
+- Size: 195,452,548 bytes, measured with `Get-Item` after the rebuild.
+- Build: `flutter build apk --debug` in `example/`, after the toggle source and
+  format changes. This is the APK used for the stale-cache device check.
 - Device: Infinix X6882, serial `13372704AR007777`, Android 14, 1080x2460.
 - Install: `adb -s 13372704AR007777 install -r example/build/app/outputs/flutter-apk/app-debug.apk`
 - The device sequence started with `adb shell pm clear com.mostafasayed.notification_kit_example`
   so the Hive cache was seeded from scratch. The later checks continued on that
-  state, and the inbox read check used the same 13 row seed.
+  state, and both the first inbox run and the stale-cache check used the same 13
+  row seed.
 
 ## Red first
 
@@ -224,40 +229,40 @@ flutter test test/demo_app_test.dart
 
 ## Full gates
 
-All gates ran on the code commit `d82cb91e6392615250224d67676b8945962d2e3a`
-after the last code change.
+All gates ran after the last code change, which is
+`63f37237912652ab7db9acc78540ba0079b0539c`.
 
 | Gate | Command | Output | Result |
 | --- | --- | --- | --- |
-| Package analyze | `flutter analyze` | `No issues found! (ran in 13.8s)` | PASS |
+| Package analyze | `flutter analyze` | `No issues found! (ran in 22.9s)` | PASS |
 | Package format | `dart format --set-exit-if-changed lib test` | `Formatted 40 files (0 changed)`, exit 0 | PASS |
-| Package tests | `flutter test --coverage` | `00:11 +116: All tests passed!` | PASS |
-| Example analyze | `flutter analyze` | `No issues found! (ran in 8.6s)` | PASS |
+| Package tests | `flutter test --coverage` | `00:08 +117: All tests passed!` | PASS |
+| Example analyze | `flutter analyze` | `No issues found! (ran in 20.3s)` | PASS |
 | Example format | `dart format --set-exit-if-changed lib test` | `Formatted 13 files (0 changed)`, exit 0 | PASS |
-| Example tests | `flutter test` | `00:05 +31: All tests passed!` | PASS |
+| Example tests | `flutter test` | `00:06 +33: All tests passed!` | PASS |
 
 ### Coverage
 
 ```text
-gate run:   lines_hit=428, lines_found=471, coverage=90.87%
-repeat run: lines_hit=427, lines_found=471, coverage=90.66%
+lines_hit=429, lines_found=472, coverage=90.89%
 ```
 
-The package coverage floor is 80 percent. Both runs passed all 116 tests. The
-one-line difference is between two runs of the same code; the cause was not
-investigated, and both values clear the floor.
+The package coverage floor is 80 percent. The run passed all 117 tests. The
+earlier report recorded 428/471 at 90.87 percent on the pre-toggle code; this
+run records 429/472, one more covered line and one more found line. The count
+is from a single run and clears the floor.
 
 ### Full suite field
 
 ```text
 full suite run after last code change: yes
-code commit tested: d82cb91e6392615250224d67676b8945962d2e3a
-package: 116 passed, 90.87 percent (repeat 90.66 percent)
-example: 31 passed
+code commit tested: 63f37237912652ab7db9acc78540ba0079b0539c
+package: 117 passed, 90.89 percent
+example: 33 passed
 ```
 
-No code changed after these runs. The later commits are docs updates to this
-report, confirmed from the diff below.
+No code changed after these runs. The report commit is docs only, and the APK
+used for the device check was built from this same source state.
 
 ## CI runs
 
@@ -272,6 +277,7 @@ a failure.
 | #10 | `d82cb91` | completed | cancelled by concurrency | 14:33:01 to 14:36:28 | https://github.com/mostafasayed118/flutter-notification-kit/actions/runs/48082727643 |
 | #11 | `2ce8214` | completed | cancelled by concurrency | 14:36:12 to 14:39:11 | https://github.com/mostafasayed118/flutter-notification-kit/actions/runs/48083363461 |
 | #12 | `c5d9c26` | completed | success | 14:38:54 to 14:43:51 | https://github.com/mostafasayed118/flutter-notification-kit/actions/runs/48083901253 |
+| #13 | `708f82f` | completed | success | 14:58:59 to 15:03:24 | https://github.com/mostafasayed118/flutter-notification-kit/actions/runs/48087907471 |
 
 Run #12 jobs:
 
@@ -281,18 +287,30 @@ Run #12 jobs:
 | Example gates | success | 47s | 14:39:13 to 14:40:00 |
 | Example Android build | success | 278s (4m 38s) | 14:39:13 to 14:43:51 |
 
-Run #12 total: 4m 57s. The warnings observed in the checked job logs are the
-Node.js 20 deprecation warnings for `actions/checkout@v4`. They are warnings,
-not failures. The run result is success.
+Run #12 total: 4m 57s.
 
-CI verdict: PASS on run #12 at `c5d9c26`. The report correction commit is
-docs-only and starts a separate run on the new head. Confirm that run before
+Run #13 jobs:
+
+| Job | Result | Duration | Window (UTC) |
+| --- | --- | --- | --- |
+| Package gates | success | 52s | 14:59:02 to 14:59:54 |
+| Example gates | success | 1m 3s | 14:59:02 to 15:00:05 |
+| Example Android build | success | 4m 22s | 14:59:02 to 15:03:24 |
+
+Run #13 total: 4m 25s. The three jobs overlap, so the wall-clock total is the
+authoritative duration; adding the job durations counts the shared window three
+times. The only warnings observed in the checked job logs are the Node.js 20
+deprecation warnings for `actions/checkout@v4`. They are warnings, not
+failures. The run result is success.
+
+CI verdict: PASS on run #13 at `708f82f`. The toggle commit `63f3723` and this
+report update need their own run on the new head. Confirm that run before
 merge.
 
-## Docs-only commits after the code commit
+## Docs-only commits after the first code commit
 
-The full suite was run on `d82cb91`. The two later commits were checked from
-the diff, not from the messages:
+The full suite for the original fixes ran on `d82cb91`. These later commits
+were checked from the diff, not from the messages:
 
 ```text
 git show --stat --oneline 2ce8214
@@ -304,10 +322,19 @@ git show --stat --oneline c5d9c26
 c5d9c26 docs: record coverage repeat in review report
  docs/internal/review-fixes-2026-12-08.md | 14 ++++++++------
  1 file changed, 8 insertions(+), 6 deletions(-)
+
+git show --stat --oneline 708f82f
+708f82f docs: correct review report and badge wording
+ README.md                                |  18 +-
+ docs/internal/review-fixes-2026-12-08.md | 274 +++++++++++++++++++++++++++---
+ example/README.md                        |   8 +-
+ 3 files changed, 266 insertions(+), 34 deletions(-)
 ```
 
-Both commits touch only `docs/internal/review-fixes-2026-12-08.md`. Zero
-non-docs files changed. The code commit `d82cb91` remains the last code change.
+The first two commits touch only `docs/internal/review-fixes-2026-12-08.md`.
+`708f82f` touches the two README files and the report. Zero package or example
+source files changed in the three commits. The new code commit `63f3723` is the
+last code change and is covered by the full gates above.
 
 ## Badge behavior and code search
 
@@ -423,35 +450,79 @@ demo-account_status-3 -> 1291597415
 demo-order_confirmed-1 -> 903697187
 ```
 
-## Required follow-up: stale cache on a device
+## Stale cache on a device, verified
 
-The inbox offline line is covered by the widget test
-`example/test/inbox_page_test.dart: shows the offline line when the data came from the cache`
-only. The device run did not force a remote failure, because the example uses a
-mock remote that cannot fail on demand and has no debug toggle for it.
+The device check ran on 2026-12-08 with the toggle in place and passes.
 
-- Owner: mostafasayed118 (repo owner and owner of the example inbox).
-- What is needed: a debug-only toggle that makes
-  `MockNotificationRemoteDataSource.fetchNotifications` throw while the Hive
-  cache still has the 13 seeded rows.
-- Acceptance criterion: with the toggle on, the fetch fails, the cached list
-  still renders, and `uiautomator dump` contains
-  `Showing cached notifications. You are offline.`; with the toggle off, the
-  line is absent and the fetch succeeds.
-- Reproduction command once the toggle exists:
+### Toggle implementation
+
+- `MockNotificationRemoteDataSource.failOnDemand` defaults to false.
+  `fetchNotifications` reads it at fetch time at
+  `lib/src/data/datasources/mock_notification_remote_data_source.dart:37` and
+  throws `NotificationFetchException('Mock failure requested.')`.
+- `example/lib/main.dart` constructs one live mock instance and passes it to
+  `NotificationKitDemoApp`, which passes it to `NotificationDemoPage`. The
+  `Fail remote fetch (demo only)` switch with key `fail-remote-toggle` flips
+  that instance, which is the same instance `NotificationRepositoryImpl` and
+  `NotificationsCubit` use.
+- The feature is demo only and off by default. `rg -n "failOnDemand" lib example\lib`
+  returned only the mock definition and fetch read plus the demo switch setter:
+  `lib/src/data/datasources/mock_notification_remote_data_source.dart:27` and
+  `:37`, and `example/lib/pages/notification_demo_page.dart:267` and `:269`.
+- Red first: the new mock test failed to compile before the flag existed
+  (`The getter 'failOnDemand' isn't defined`). The new inbox test failed on the
+  same missing setter before the implementation. The new demo page test failed
+  with `No named parameter with the name 'mockRemote'` and the same missing
+  getter. The tests passed after the implementation.
+- New tests:
+  - `test/data/mock_notification_remote_data_source_test.dart`: the flag is
+    false by default, flips after construction, throws on fetch, and recovers
+    when flipped back.
+  - `example/test/inbox_page_test.dart`: the real repository returns 13 rows
+    with `isStale` false, then 13 identical rows with `isStale` true after the
+    flag flips, and the inbox renders the offline line and 13 list tiles.
+  - `example/test/notification_demo_page_test.dart`: tapping the demo switch
+    flips the same live mock instance to true.
+
+### Device evidence
+
+Package: `com.mostafasayed.notification_kit_example`.
+Device: Infinix X6882, serial `13372704AR007777`, Android 14, 1080x2460.
+Install and cache reset: the APK above was installed with `adb install -r`,
+then `adb shell pm clear` returned `Success`. The app was launched with
+`adb shell monkey -p com.mostafasayed.notification_kit_example -c android.intent.category.LAUNCHER 1`.
+The 13 seed rows come from `example/lib/main.dart`, which primes the Hive cache
+at startup. Captures are saved under
+`C:\Users\ASUS\AppData\Local\Temp\stale-cache-2026-12-08\` and are not
+committed.
+
+| Case | Result | Evidence |
+| --- | --- | --- |
+| Toggle off, first inbox load | PASS | `inbox_off.xml` at 15:39:53Z shows `13 unread`, the first 8 of 13 rows, and no offline line. `inbox_off_bottom.xml` at 15:40:15Z adds the remaining 5 rows; the top and bottom dumps union to 13 unique rows. |
+| Toggle on flips the live mock | PASS | The switch dump `demo_on.xml` at 15:40:31Z shows `checked=true` on the `Fail remote fetch (demo only)` switch. |
+| Toggle on, refetch | PASS | `inbox_on.xml` at 15:40:36Z shows `Showing cached notifications. You are offline.`, `13 unread`, and the same first 8 rows. `inbox_on_bottom.xml` at 15:40:50Z shows the same remaining 5 rows and the offline line. The off and on row sets are equal: 13 unique rows each, zero symmetric difference. |
+| Toggle off again, refetch | PASS | The switch dump `demo_off_again.xml` at 15:41:04Z shows `checked=false`. `inbox_off_again.xml` at 15:41:10Z shows `13 unread`, the same first 8 rows, and zero offline lines. |
+
+Dump excerpt from `inbox_on.xml` (content descriptions):
 
 ```text
-adb -s 13372704AR007777 shell monkey -p com.mostafasayed.notification_kit_example -c android.intent.category.LAUNCHER 1
-# enable the fail-remote debug toggle in the demo page, then open Inbox
-adb -s 13372704AR007777 exec-out uiautomator dump /dev/tty
+desc=[Showing cached notifications. You are offline.] bounds=[48,336][1032,396]
+desc=[13 unread] bounds=[48,444][1032,504]
+desc=[تم تفعيل حساب الصيدلية
+حساب صيدلية النور اتفعل. تقدر تبدأ تستقبل طلبات المرضى.] bounds=[0,552][1080,810]
+desc=[تم تأكيد الطلب ORD-1042
+المخزن أكد طلبك. جاري تجهيز الأصناف.] bounds=[0,810][1080,1026]
 ```
 
-  Expected output: the dump contains the offline line and the cached rows.
-  This command is not runnable today because the toggle does not exist.
-- Blocking status: BLOCKED until the owner decides whether this unverified
-  deliverable blocks the merge or is explicitly deferred. The merge must not
-  proceed until the owner decides. No target date is set.
-- PR body: listed as a known unverified deliverable.
+The off and on capture files differ in bytes but the extracted row sets are
+identical: 13 unique titles and bodies each. The inbox lists 8 rows at the top
+and 5 more after scrolling; the union of the two captures per case is the full
+13 row cache. The offline line appears only in the toggle-on case and
+disappears after the toggle is turned off again.
+
+No stale-cache blocker remains on this device. A first attempt earlier on
+2026-12-08 was blocked because adb did not see the device; after the device was
+connected, the check above ran to completion.
 
 ## Known gaps
 
@@ -482,9 +553,8 @@ adb -s 13372704AR007777 exec-out uiautomator dump /dev/tty
 
 ## PR status
 
-- PR: #6, open draft, base `master`, CI-verified head `c5d9c26`.
-- CI: PASS on run #12 at `c5d9c26`. The report correction commit is docs-only
-  and starts a new run on the new head. Confirm that run before merge.
+- PR: #6, open draft, base `master`, CI-verified head `708f82f` (run #13).
+- CI: PASS on run #13 at `708f82f`. The toggle commit `63f3723` and this report
+  update need a new run on the pushed head before merge.
 - Merge: not approved by this report. The owner merges. The stale cache device
-  check is BLOCKED until the owner decides whether it blocks the merge or is
-  deferred.
+  check is verified on 2026-12-08 and no longer blocks the merge.
