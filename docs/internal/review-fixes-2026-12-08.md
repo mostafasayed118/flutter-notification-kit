@@ -4,17 +4,17 @@ Branch: `feat/review-fixes-2026-12-08`
 Base: `master` at `512f9c8`
 Code commits: `d82cb91e6392615250224d67676b8945962d2e3a` (review fixes) and
 `63f37237912652ab7db9acc78540ba0079b0539c` (demo fail-remote toggle)
-CI-verified head: `027214355171626d7ca1f540dc915c515739f5ca`
+CI-verified head: `4ed6558e8a0a6d55af2dbe6b9aae377eb4b1d591`
 Draft PR: https://github.com/mostafasayed118/flutter-notification-kit/pull/6
-Status: open draft, not merged. `master` was not changed. CI run #13 is green
-on `708f82f`. The toggle commit and the stale-cache device verification came
-after that run; their local and device evidence is recorded below. Merge is not
-approved by this report; the owner decides.
+Status: open draft, not merged. `master` was not changed. CI run #16 is green
+on `4ed6558`. The toggle commit, the stale-cache device verification, and the
+report cleanups are recorded below. Merge is not approved by this report; the
+owner decides.
 
-CI verdict: PASS on run #13 at `708f82f`. Package gates, Example gates, and
-Example Android build all succeeded. The new head after this report needs its
-own CI run before merge. See the CI runs section for the job durations. This
-report does not approve the merge.
+CI verdict: PASS on run #16 at `4ed6558`. Package gates, Example gates, and
+Example Android build all succeeded. Any new head needs its own CI run before
+merge; see the CI runs section for the job durations. This report does not
+approve the merge.
 
 ## Diagnostic verdict
 
@@ -280,6 +280,8 @@ a failure.
 | #12 | `c5d9c26` | completed | success | 14:38:54 to 14:43:51 | https://github.com/mostafasayed118/flutter-notification-kit/actions/runs/48083901253 |
 | #13 | `708f82f` | completed | success | 14:58:59 to 15:03:24 | https://github.com/mostafasayed118/flutter-notification-kit/actions/runs/48087907471 |
 | #14 | `98bb5c2` | completed | success | 15:45:07 to 15:49:35 | https://github.com/mostafasayed118/flutter-notification-kit/actions/runs/48097386673 |
+| #15 | `0272143` | completed | success | 16:53:06 to 16:57:30 | https://github.com/mostafasayed118/flutter-notification-kit/actions/runs/48111459382 |
+| #16 | `4ed6558` | completed | success | 17:04:15 to 17:08:16 | https://github.com/mostafasayed118/flutter-notification-kit/actions/runs/48113753915 |
 
 The CI job durations overlap, so the wall-clock total is authoritative, not the sum of the job durations.
 
@@ -317,9 +319,8 @@ Run #14 jobs:
 
 Run #14 total: 4m 28s.
 
-CI verdict: PASS on run #13 at `708f82f`. The toggle commit `63f3723` and this
-report update need their own run on the new head. Confirm that run before
-merge.
+CI verdict: PASS on run #16 at `4ed6558`. Run #16 is recorded in the CI runs
+section below. Confirm the latest run before merge.
 
 ## Docs-only commits after the first code commit
 
@@ -567,8 +568,9 @@ connected, the check above ran to completion.
 
 ## PR status
 
-- PR: #6, open draft, base `master`, CI-verified head `0272143` (run #15).
-- CI: PASS on run #14 at `98bb5c2` and on run #15 at `0272143` (48111459382).
-  The PR body records the latest run.
+- PR: #6, open draft, base `master`, CI-verified head `4ed6558` (run #16).
+- CI: PASS on run #14 at `98bb5c2` (48097386673), on run #15 at `0272143`
+  (48111459382), and on run #16 at `4ed6558` (48113753915). The PR body records
+  the latest run.
 - Merge: not approved by this report. The owner merges. The stale cache device
   check is verified on 2026-12-08 and no longer blocks the merge.
