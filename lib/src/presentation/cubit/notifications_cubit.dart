@@ -27,7 +27,8 @@ class NotificationsCubit extends Cubit<NotificationsState> {
   Future<void> load() async {
     emit(const NotificationsLoading());
     try {
-      final notifications = await _getNotifications();
+      final result = await _getNotifications();
+      final notifications = result.notifications;
       if (isClosed) {
         return;
       }
@@ -41,6 +42,7 @@ class NotificationsCubit extends Cubit<NotificationsState> {
           unreadCount: notifications
               .where((AppNotification item) => !item.isRead)
               .length,
+          isStale: result.isStale,
         ),
       );
     } catch (error) {
@@ -85,6 +87,7 @@ class NotificationsCubit extends Cubit<NotificationsState> {
       NotificationsLoaded(
         notifications: List<AppNotification>.unmodifiable(updated),
         unreadCount: latest.unreadCount > 0 ? latest.unreadCount - 1 : 0,
+        isStale: latest.isStale,
       ),
     );
   }

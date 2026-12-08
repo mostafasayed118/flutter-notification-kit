@@ -216,6 +216,11 @@ class DemoNotificationCatalog {
     ),
   ];
 
+  /// Routes used by the demo notification types.
+  static final Set<String> routes = <String>{
+    for (final spec in specs) spec.route,
+  };
+
   /// Kit configuration used by the example.
   ///
   /// The four demo sounds are bundled by the example app, not by the package.

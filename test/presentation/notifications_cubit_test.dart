@@ -10,6 +10,16 @@ class MockGetNotifications extends Mock implements GetNotifications {}
 
 class MockMarkAsRead extends Mock implements MarkAsRead {}
 
+NotificationFetchResult fetchResult(
+  List<AppNotification> notifications, {
+  bool isStale = false,
+}) {
+  return NotificationFetchResult(
+    notifications: notifications,
+    isStale: isStale,
+  );
+}
+
 void main() {
   late MockGetNotifications getNotifications;
   late MockMarkAsRead markAsRead;
@@ -37,11 +47,11 @@ void main() {
     'load emits loading then loaded with the unread count',
     build: () {
       when(() => getNotifications()).thenAnswer(
-        (_) async => <AppNotification>[
+        (_) async => fetchResult(<AppNotification>[
           buildNotification(id: '1'),
           buildNotification(id: '2', isRead: true),
           buildNotification(id: '3'),
-        ],
+        ]),
       );
       return cubit;
     },
@@ -54,11 +64,33 @@ void main() {
             'items',
             hasLength(3),
           )
+          .having((NotificationsLoaded state) => state.unreadCount, 'unread', 2)
           .having(
-            (NotificationsLoaded state) => state.unreadCount,
-            'unread',
-            2,
+            (NotificationsLoaded state) => state.isStale,
+            'stale',
+            isFalse,
           ),
+    ],
+  );
+
+  blocTest<NotificationsCubit, NotificationsState>(
+    'load marks the loaded state stale when the cache served the data',
+    build: () {
+      when(() => getNotifications()).thenAnswer(
+        (_) async => fetchResult(<AppNotification>[
+          buildNotification(id: 'cached'),
+        ], isStale: true),
+      );
+      return cubit;
+    },
+    act: (NotificationsCubit cubit) => cubit.load(),
+    expect: () => <Matcher>[
+      equals(const NotificationsLoading()),
+      isA<NotificationsLoaded>().having(
+        (NotificationsLoaded state) => state.isStale,
+        'stale',
+        isTrue,
+      ),
     ],
   );
 
@@ -67,7 +99,7 @@ void main() {
     build: () {
       when(
         () => getNotifications(),
-      ).thenAnswer((_) async => <AppNotification>[]);
+      ).thenAnswer((_) async => fetchResult(<AppNotification>[]));
       return cubit;
     },
     act: (NotificationsCubit cubit) => cubit.load(),
@@ -103,10 +135,10 @@ void main() {
     'markAsRead updates the item and decrements the unread count',
     build: () {
       when(() => getNotifications()).thenAnswer(
-        (_) async => <AppNotification>[
+        (_) async => fetchResult(<AppNotification>[
           buildNotification(id: '1'),
           buildNotification(id: '2'),
-        ],
+        ]),
       );
       when(() => markAsRead('1')).thenAnswer((_) async {});
       return cubit;
@@ -140,6 +172,36 @@ void main() {
   );
 
   blocTest<NotificationsCubit, NotificationsState>(
+    'markAsRead preserves the stale flag',
+    build: () {
+      when(() => getNotifications()).thenAnswer(
+        (_) async => fetchResult(<AppNotification>[
+          buildNotification(id: '1'),
+        ], isStale: true),
+      );
+      when(() => markAsRead('1')).thenAnswer((_) async {});
+      return cubit;
+    },
+    act: (NotificationsCubit cubit) async {
+      await cubit.load();
+      await cubit.markAsRead('1');
+    },
+    expect: () => <Matcher>[
+      equals(const NotificationsLoading()),
+      isA<NotificationsLoaded>().having(
+        (NotificationsLoaded state) => state.isStale,
+        'stale',
+        isTrue,
+      ),
+      isA<NotificationsLoaded>().having(
+        (NotificationsLoaded state) => state.isStale,
+        'stale',
+        isTrue,
+      ),
+    ],
+  );
+
+  blocTest<NotificationsCubit, NotificationsState>(
     'markAsRead does nothing when the state is not loaded',
     build: () => cubit,
     act: (NotificationsCubit cubit) => cubit.markAsRead('1'),
@@ -153,10 +215,10 @@ void main() {
     'markAsRead ignores an already read notification',
     build: () {
       when(() => getNotifications()).thenAnswer(
-        (_) async => <AppNotification>[
+        (_) async => fetchResult(<AppNotification>[
           buildNotification(id: '1', isRead: true),
           buildNotification(id: '2'),
-        ],
+        ]),
       );
       return cubit;
     },
@@ -181,10 +243,10 @@ void main() {
     'markAsRead keeps the loaded state when persistence fails',
     build: () {
       when(() => getNotifications()).thenAnswer(
-        (_) async => <AppNotification>[
+        (_) async => fetchResult(<AppNotification>[
           buildNotification(id: '1'),
           buildNotification(id: '2'),
-        ],
+        ]),
       );
       when(() => markAsRead('1')).thenThrow(Exception('disk full'));
       return cubit;

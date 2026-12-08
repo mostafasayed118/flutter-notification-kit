@@ -21,18 +21,43 @@ sources and hot restart the example to try a change.
 
 - Shows the current notification permission and explains why the app asks
   before triggering the Android 13 runtime request.
-- Has a show button per type. Each tap sends one local notification and
-  increments the iOS badge number passed to the platform.
+- Has a show button per type. Each tap sends one local notification with a new
+  demo id, so two taps on the same type create two separate notifications. The
+  iOS badge number is the repository unread count, not a press counter.
 - Has a schedule button per type. It schedules the notification 10 seconds
-  ahead, after checking the Android exact alarm permission.
-- Cancels every pending and shown notification from the app bar.
+  ahead, after checking the Android exact alarm permission, and forwards the
+  same unread count as the badge number.
+- Has a cancel button per card that cancels the last notification shown for
+  that type, plus a cancel all action in the app bar.
+- Opens the inbox from the app bar. The inbox reads through
+  `NotificationsCubit` and `NotificationRepositoryImpl`, shows the 13 seeded
+  types newest first, marks an item read and opens its link on tap, cancels one
+  item at a time, and shows an offline line when the load came from the Hive
+  cache after a remote failure.
 - Opens a stand in page for the route carried in the notification payload when
-  a notification is tapped, both on cold start and while the app runs.
+  a notification is tapped, both on cold start and while the app runs. A route
+  that is not one of the 13 demo routes shows a fallback page instead of
+  throwing, and the same link is not pushed twice.
 
-The permission explanation, permission states, and scheduling behavior are
-handled in `lib/pages/notification_demo_page.dart`. Link navigation lives in
-`lib/demo_app.dart`. The 13 types, their channels, routes, and payloads are in
+The permission explanation, permission states, scheduling behavior, and the
+per-card cancel live in `lib/pages/notification_demo_page.dart`. The inbox lives
+in `lib/pages/inbox_page.dart`. Link navigation, duplicate suppression, and the
+unknown route fallback live in `lib/demo_app.dart`. `lib/main.dart` opens the
+Hive box and seeds `MockNotificationRemoteDataSource` with the 13 types. The 13
+types, their channels, routes, and payloads are in
 `lib/demo_notification_catalog.dart`.
+
+### Debug-only fail-remote toggle
+
+The demo page has a `Fail remote fetch (demo only)` switch. It is off by
+default. The switch flips `failOnDemand` on the live
+`MockNotificationRemoteDataSource` that `lib/main.dart` injects into the
+repository, so the next inbox load throws from the mock. The repository then
+falls back to the Hive cache and the inbox shows
+`Showing cached notifications. You are offline.` with the cached rows.
+
+This control is for device verification of the cache fallback only. It is not
+enabled by default and it does not change the production package behavior.
 
 ## Notification sounds
 
@@ -112,8 +137,12 @@ Xcode and was not run here.
   is backgrounded or killed. Test on the target devices and tell users how to
   exempt the app from battery optimization when the app depends on reminders.
 - The iOS app icon badge is driven by `badgeNumber`, which this example sends.
-  Android launcher badges are controlled by the launcher and are not tested
-  here. Do not promise identical badge behavior across devices.
+  The kit sends no numeric Android badge. On Android, the launcher shows its own
+  badge driven by the active notifications and the channel `showBadge` flag. On
+  the tested device (Infinix X6882), one posted notification showed badge `1`
+  while the repository unread count was `0`: observed behavior on that device,
+  not a kit defect, and not an unread badge. The in-app unread count still comes
+  from the repository.
 
 ## Tests
 

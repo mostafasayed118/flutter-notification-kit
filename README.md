@@ -78,6 +78,10 @@ a channel per notification type and falls back to `defaultChannelId`.
 `knownTypes` controls which types may open a link. Keep channel ids stable
 across releases because Android treats a new id as a new user visible channel.
 
+`timeZoneName` must be an IANA name such as `Africa/Cairo`. `validate()` rejects
+malformed names and unknown IANA regions, and initialization wraps an unknown
+city name in a `NotificationKitException` that names the zone.
+
 ### 2. Create and initialize the service
 
 ```dart
@@ -133,6 +137,13 @@ badges. The notification id maps to a stable positive 31 bit integer, so showing
 or cancelling the same notification id again targets the same platform
 notification across restarts.
 
+Showing or scheduling the same `id` again replaces the existing platform
+notification; it is not kept as a second entry. The demo screen appends a press
+counter to its own ids so each double tap is a separate notification. A backend
+that needs two visible notifications for the same record must send two
+different ids, and a backend that wants replace and cancel semantics must keep
+the id stable for that record.
+
 ### 5. Schedule a notification
 
 ```dart
@@ -140,9 +151,13 @@ await service.schedule(
   ScheduledAppNotification(
     notification: notification,
     scheduledAt: DateTime(2026, 12, 9, 9, 0),
+    badgeNumber: 3,
   ),
 );
 ```
+
+`ScheduledAppNotification.badgeNumber` works like `show(..., badgeNumber: n)`
+and updates the iOS icon badge when the notification fires.
 
 The fields of `scheduledAt` are treated as wall clock fields in the configured
 `timeZoneName`. A reminder requested for 09:00 fires at 09:00 in that zone even
@@ -204,6 +219,21 @@ if (launchLink != null) {
 service.links.listen(openLink);
 ```
 
+`initialLink()` initializes the service first when `initialize()` was not called
+yet, so it is safe to call on a cold start. Guard against pushing the same link
+page twice when the launch link also arrives on the runtime stream; the example
+app tracks the link page that is currently open.
+
+Register `onUnknownRoute` on the navigator so a payload for a screen that no
+longer exists shows a fallback page instead of throwing:
+
+```dart
+onUnknownRoute: (settings) => MaterialPageRoute<void>(
+  settings: settings,
+  builder: (context) => UnknownRoutePage(routeName: settings.name),
+),
+```
+
 ### 7. Optional cached inbox
 
 The package includes a repository contract, an interface for a remote source,
@@ -228,6 +258,61 @@ survives a refresh. `HiveNotificationLocalDataSource` accepts a
 `Box<String>`; the app calls `Hive.init` or `Hive.initFlutter` itself because
 the package does not decide where storage lives. `MockNotificationRemoteDataSource`
 is available for demos and widget tests.
+
+When the remote source fails and the cache still has rows, the returned
+`NotificationFetchResult` sets `isStale: true`. The cubit carries that flag on
+`NotificationsLoaded.isStale`, so an inbox can show an offline line next to
+cached data instead of failing when there is no network:
+
+```dart
+if (state.isStale) {
+  showOfflineLine();
+}
+```
+
+The inbox screen belongs to the application, not the package. The example pairs
+`InboxPage` with `NotificationsCubit`, `NotificationRepositoryImpl`,
+`HiveNotificationLocalDataSource`, and `MockNotificationRemoteDataSource`. A
+real app replaces the remote and storage implementations and keeps the same
+cubit and repository wiring.
+
+### Badge source
+
+Use the repository unread count as `badgeNumber` so the iOS icon badge matches
+the inbox:
+
+```dart
+final unread = await repository.getUnreadCount();
+await service.show(notification, badgeNumber: unread);
+```
+
+`getUnreadCount` counts unread cached notifications. The in-app unread badge
+comes from that count.
+
+The kit sends a numeric badge only through the iOS `badgeNumber`. On Android,
+launchers show their own badge driven by the active notifications and the
+channel `showBadge` flag; the kit sets no numeric Android badge.
+
+On the tested device (Infinix X6882), one posted notification showed badge `1`
+on the launcher while the repository unread count was `0`. That is observed
+behavior on that device, not a kit defect, and it is not a general rule that
+the launcher badge equals the unread count. The Android launcher badge is not
+an unread badge, so the app must not read it as one.
+
+### Sign out
+
+The cache and the platform notifications are separate stores, so sign out
+clears both:
+
+```dart
+await repository.clear();
+await service.cancelAll();
+```
+
+`repository.clear()` removes the cached inbox rows and `service.cancelAll()`
+removes displayed and pending notifications. Calling only one of them leaves
+either stale rows on the next sign in or notifications the signed out user
+should no longer see.
 
 ## Platform setup
 
@@ -317,8 +402,12 @@ The example app shows the full setup for four chimes.
 | OEM battery managers | Scheduled notifications can be delayed or dropped after the app is killed. Test on target devices and explain battery exemptions to users. |
 | Android 13 permission | Runtime `POST_NOTIFICATIONS` request with an explanation before the system dialog. |
 | Android 14 exact alarms | Declare `SCHEDULE_EXACT_ALARM` and check `canScheduleExactNotifications()` before exact scheduling. |
-| iOS badge | `show(..., badgeNumber: n)` updates the icon badge. |
-| Android launcher badge | Controlled by the launcher and OEM. The package does not promise or test launcher badge behavior. |
+| iOS badge | `show(..., badgeNumber: n)` and `ScheduledAppNotification.badgeNumber` update the icon badge. |
+| Android launcher badge | The kit sends no numeric Android badge. The launcher shows its own badge driven by active notifications and the channel `showBadge` flag. On the tested Infinix X6882, badge `1` appeared while the repository unread count was `0`, so it is not an unread badge. |
+| Notification id collisions | The platform id is a 31 bit FNV-1a hash, so two different backend ids can map to the same platform id. A collision makes one notification replace the other. Show two records with different ids to keep both. |
+| DST transitions | Wall clock times are resolved in the configured IANA zone. A local time that does not exist or occurs twice when DST changes is normalized by the timezone database; verify reminders that land in that window. |
+| Service lifetime | The application owns one service instance. Call `dispose()` at shutdown; it closes the links stream and the service cannot be reused. |
+| Backend title contract | The backend must send a non-empty title. The kit keeps empty titles in the cache so rows still render, but Android and iOS display a blank title. |
 
 ## Tests
 

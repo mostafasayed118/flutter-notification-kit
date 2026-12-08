@@ -6,17 +6,24 @@ import 'package:notification_kit_example/demo_notification_catalog.dart';
 import 'package:notification_kit_example/pages/notification_demo_page.dart';
 
 import 'helpers/fake_local_notification_service.dart';
+import 'helpers/fake_notification_repository.dart';
 
 Future<void> pumpDemoPage(
   WidgetTester tester,
-  FakeLocalNotificationService service,
-) async {
+  FakeLocalNotificationService service, {
+  FakeNotificationRepository? repository,
+  MockNotificationRemoteDataSource? mockRemote,
+}) async {
   await tester.pumpWidget(
     MaterialApp(
       locale: const Locale('ar'),
       supportedLocales: const <Locale>[Locale('ar'), Locale('en')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      home: NotificationDemoPage(service: service),
+      home: NotificationDemoPage(
+        service: service,
+        repository: repository ?? FakeNotificationRepository(),
+        mockRemote: mockRemote,
+      ),
     ),
   );
   await tester.pumpAndSettle();
@@ -36,11 +43,75 @@ void main() {
     }
   });
 
-  testWidgets('shows a notification and increments the iOS badge number', (
+  testWidgets('fail remote toggle flips the live mock flag', (
+    WidgetTester tester,
+  ) async {
+    final mockRemote = MockNotificationRemoteDataSource();
+    await pumpDemoPage(
+      tester,
+      FakeLocalNotificationService(),
+      mockRemote: mockRemote,
+    );
+
+    expect(mockRemote.failOnDemand, isFalse);
+
+    final toggle = find.byKey(const Key('fail-remote-toggle'));
+    await tester.ensureVisible(toggle);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+
+    expect(mockRemote.failOnDemand, isTrue);
+  });
+
+  testWidgets('showing the same type twice uses two different ids', (
     WidgetTester tester,
   ) async {
     final service = FakeLocalNotificationService();
     await pumpDemoPage(tester, service);
+
+    final showButton = find.byKey(
+      const ValueKey<String>('show-order_confirmed'),
+    );
+    await tester.ensureVisible(showButton);
+    await tester.tap(showButton);
+    await tester.pumpAndSettle();
+    await tester.tap(showButton);
+    await tester.pumpAndSettle();
+
+    expect(service.shown, hasLength(2));
+    expect(service.shown.first.id, isNot(service.shown.last.id));
+  });
+
+  testWidgets('cancels one notification from its card', (
+    WidgetTester tester,
+  ) async {
+    final service = FakeLocalNotificationService();
+    await pumpDemoPage(tester, service);
+
+    final showButton = find.byKey(
+      const ValueKey<String>('show-order_confirmed'),
+    );
+    await tester.ensureVisible(showButton);
+    await tester.tap(showButton);
+    await tester.pumpAndSettle();
+
+    final cancelButton = find.byKey(
+      const ValueKey<String>('cancel-order_confirmed'),
+    );
+    await tester.ensureVisible(cancelButton);
+    await tester.tap(cancelButton);
+    await tester.pumpAndSettle();
+
+    expect(service.shown, hasLength(1));
+    expect(service.cancelled, <int>[service.shown.single.notificationId]);
+  });
+
+  testWidgets('shows notifications with the current unread count', (
+    WidgetTester tester,
+  ) async {
+    final service = FakeLocalNotificationService();
+    final repository = FakeNotificationRepository(unreadCount: 2);
+    await pumpDemoPage(tester, service, repository: repository);
 
     await tester.ensureVisible(
       find.byKey(const ValueKey<String>('show-order_confirmed')),
@@ -59,8 +130,32 @@ void main() {
       'order_confirmed',
       'order_rejected',
     ]);
-    expect(service.badgeNumbers, <int?>[1, 2]);
+    expect(service.badgeNumbers, <int?>[2, 2]);
     expect(find.text('Order rejected shown.'), findsOneWidget);
+  });
+
+  testWidgets('resets the unread count after cancel all', (
+    WidgetTester tester,
+  ) async {
+    final service = FakeLocalNotificationService();
+    final repository = FakeNotificationRepository(unreadCount: 7);
+    await pumpDemoPage(tester, service, repository: repository);
+
+    final showButton = find.byKey(
+      const ValueKey<String>('show-order_confirmed'),
+    );
+    await tester.ensureVisible(showButton);
+    await tester.tap(showButton);
+    await tester.pumpAndSettle();
+    expect(service.badgeNumbers, <int?>[7]);
+
+    await tester.tap(find.byKey(const Key('cancel-all')));
+    await tester.pumpAndSettle();
+    expect(repository.clearCalls, 1);
+
+    await tester.tap(showButton);
+    await tester.pumpAndSettle();
+    expect(service.badgeNumbers, <int?>[7, 0]);
   });
 
   testWidgets('explains and requests the Android 13 permission', (

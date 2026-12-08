@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_notification_kit/flutter_notification_kit.dart';
 
 import '../demo_notification_catalog.dart';
+import 'inbox_page.dart';
 
 /// Debug screen that fires each of the 13 demo notification types.
 ///
@@ -9,10 +10,23 @@ import '../demo_notification_catalog.dart';
 /// package on a device without a backend.
 class NotificationDemoPage extends StatefulWidget {
   /// Creates the demo screen.
-  const NotificationDemoPage({super.key, required this.service});
+  const NotificationDemoPage({
+    super.key,
+    required this.service,
+    required this.repository,
+    this.mockRemote,
+  });
 
   /// Local notification service under test.
   final LocalNotificationService service;
+
+  /// Repository used for the unread count.
+  final NotificationRepository repository;
+
+  /// Live mock remote that the fail-on-demand toggle flips.
+  ///
+  /// The demo passes the same instance that the repository was built with.
+  final MockNotificationRemoteDataSource? mockRemote;
 
   @override
   State<NotificationDemoPage> createState() => _NotificationDemoPageState();
@@ -21,12 +35,51 @@ class NotificationDemoPage extends StatefulWidget {
 class _NotificationDemoPageState extends State<NotificationDemoPage> {
   NotificationPermissionStatus? _permission;
   bool _permissionBusy = false;
-  int _badgeNumber = 0;
+  int _unreadCount = 0;
+  final Map<String, int> _showCounters = <String, int>{};
+  final Map<String, String> _currentIds = <String, String>{};
 
   @override
   void initState() {
     super.initState();
     _refreshPermission();
+    _refreshUnreadCount();
+  }
+
+  Future<void> _refreshUnreadCount() async {
+    try {
+      final count = await widget.repository.getUnreadCount();
+      if (!mounted) {
+        return;
+      }
+      setState(() => _unreadCount = count);
+    } catch (_) {
+      // The demo still works when the inbox cache cannot be read.
+    }
+  }
+
+  Future<int> _readBadgeNumber() async {
+    try {
+      final count = await widget.repository.getUnreadCount();
+      if (mounted) {
+        setState(() => _unreadCount = count);
+      }
+      return count;
+    } catch (_) {
+      return _unreadCount;
+    }
+  }
+
+  String _nextShowId(DemoNotificationSpec spec) {
+    final count = (_showCounters[spec.type] ?? 0) + 1;
+    _showCounters[spec.type] = count;
+    final id = 'demo-${spec.type}-$count';
+    _currentIds[spec.type] = id;
+    return id;
+  }
+
+  String _currentId(DemoNotificationSpec spec) {
+    return _currentIds[spec.type] ?? _nextShowId(spec);
   }
 
   Future<void> _refreshPermission() async {
@@ -72,16 +125,16 @@ class _NotificationDemoPageState extends State<NotificationDemoPage> {
   }
 
   Future<void> _show(DemoNotificationSpec spec) async {
-    final badgeNumber = _badgeNumber + 1;
+    final badgeNumber = await _readBadgeNumber();
+    final id = _nextShowId(spec);
     try {
       await widget.service.show(
-        spec.toAppNotification(createdAt: DateTime.now()),
+        spec.toAppNotification(id: id, createdAt: DateTime.now()),
         badgeNumber: badgeNumber,
       );
       if (!mounted) {
         return;
       }
-      setState(() => _badgeNumber = badgeNumber);
       _showMessage('${spec.label} shown.');
     } on NotificationKitException catch (error) {
       _showMessage(error.message);
@@ -92,6 +145,7 @@ class _NotificationDemoPageState extends State<NotificationDemoPage> {
 
   Future<void> _schedule(DemoNotificationSpec spec) async {
     try {
+      final badgeNumber = await _readBadgeNumber();
       final allowed = await widget.service.canScheduleExactNotifications();
       if (!allowed) {
         final granted = await widget.service.requestExactAlarmsPermission();
@@ -106,8 +160,12 @@ class _NotificationDemoPageState extends State<NotificationDemoPage> {
 
       await widget.service.schedule(
         ScheduledAppNotification(
-          notification: spec.toAppNotification(createdAt: DateTime.now()),
+          notification: spec.toAppNotification(
+            id: _currentId(spec),
+            createdAt: DateTime.now(),
+          ),
           scheduledAt: DateTime.now().add(const Duration(seconds: 10)),
+          badgeNumber: badgeNumber,
         ),
       );
       _showMessage('${spec.label} scheduled in 10 seconds.');
@@ -118,16 +176,42 @@ class _NotificationDemoPageState extends State<NotificationDemoPage> {
     }
   }
 
+  Future<void> _cancel(DemoNotificationSpec spec) async {
+    final id = _currentIds[spec.type];
+    if (id == null) {
+      _showMessage('Show ${spec.label} first.');
+      return;
+    }
+    try {
+      await widget.service.cancel(
+        spec.toAppNotification(id: id).notificationId,
+      );
+      _showMessage('${spec.label} cancelled.');
+    } on NotificationKitException catch (error) {
+      _showMessage(error.message);
+    } catch (error) {
+      _showMessage('Could not cancel ${spec.label}.');
+    }
+  }
+
   Future<void> _cancelAll() async {
     try {
       await widget.service.cancelAll();
+      await widget.repository.clear();
       if (!mounted) {
         return;
       }
-      setState(() => _badgeNumber = 0);
+      setState(() => _unreadCount = 0);
       _showMessage('All notifications cancelled.');
     } catch (error) {
       _showMessage('Could not cancel notifications.');
+    }
+  }
+
+  Future<void> _openInbox() async {
+    await Navigator.of(context).pushNamed(InboxPage.routeName);
+    if (mounted) {
+      await _refreshUnreadCount();
     }
   }
 
@@ -143,6 +227,7 @@ class _NotificationDemoPageState extends State<NotificationDemoPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final mockRemote = widget.mockRemote;
     final pharmacist = DemoNotificationCatalog.specs.where(
       (DemoNotificationSpec spec) => spec.audience == DemoAudience.pharmacist,
     );
@@ -154,6 +239,12 @@ class _NotificationDemoPageState extends State<NotificationDemoPage> {
       appBar: AppBar(
         title: const Text('Notification kit demo'),
         actions: <Widget>[
+          IconButton(
+            key: const Key('open-inbox'),
+            tooltip: 'Open inbox',
+            onPressed: _openInbox,
+            icon: const Icon(Icons.inbox_outlined),
+          ),
           IconButton(
             key: const Key('cancel-all'),
             tooltip: 'Cancel all notifications',
@@ -169,6 +260,21 @@ class _NotificationDemoPageState extends State<NotificationDemoPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               _buildPermissionCard(theme),
+              if (mockRemote != null) ...<Widget>[
+                const SizedBox(height: 12),
+                SwitchListTile(
+                  key: const Key('fail-remote-toggle'),
+                  value: mockRemote.failOnDemand,
+                  onChanged: (bool value) {
+                    setState(() => mockRemote.failOnDemand = value);
+                  },
+                  title: const Text('Fail remote fetch (demo only)'),
+                  subtitle: const Text(
+                    'Forces the inbox fetch to throw so the cached offline '
+                    'state can be checked.',
+                  ),
+                ),
+              ],
               const SizedBox(height: 20),
               Text(
                 '13 pharmacy notification types',
@@ -181,8 +287,7 @@ class _NotificationDemoPageState extends State<NotificationDemoPage> {
               ),
               const SizedBox(height: 4),
               Text(
-                'iOS badge number sent with the last notification: '
-                '$_badgeNumber',
+                'Unread notifications used for the iOS badge: $_unreadCount',
                 style: theme.textTheme.bodySmall,
               ),
               const SizedBox(height: 16),
@@ -195,6 +300,7 @@ class _NotificationDemoPageState extends State<NotificationDemoPage> {
                   spec: spec,
                   onShow: () => _show(spec),
                   onSchedule: () => _schedule(spec),
+                  onCancel: () => _cancel(spec),
                 ),
                 const SizedBox(height: 8),
               ],
@@ -208,6 +314,7 @@ class _NotificationDemoPageState extends State<NotificationDemoPage> {
                   spec: spec,
                   onShow: () => _show(spec),
                   onSchedule: () => _schedule(spec),
+                  onCancel: () => _cancel(spec),
                 ),
                 const SizedBox(height: 8),
               ],
@@ -311,11 +418,13 @@ class _NotificationCard extends StatelessWidget {
     required this.spec,
     required this.onShow,
     required this.onSchedule,
+    required this.onCancel,
   });
 
   final DemoNotificationSpec spec;
   final VoidCallback onShow;
   final VoidCallback onSchedule;
+  final VoidCallback onCancel;
 
   @override
   Widget build(BuildContext context) {
@@ -354,20 +463,31 @@ class _NotificationCard extends StatelessWidget {
                     style: theme.textTheme.labelSmall,
                     textDirection: TextDirection.ltr,
                   ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: <Widget>[
+                      IconButton(
+                        key: ValueKey<String>('show-${spec.type}'),
+                        tooltip: 'Show ${spec.label} now',
+                        onPressed: onShow,
+                        icon: const Icon(Icons.notification_add_outlined),
+                      ),
+                      IconButton(
+                        key: ValueKey<String>('schedule-${spec.type}'),
+                        tooltip: 'Schedule ${spec.label} in 10 seconds',
+                        onPressed: onSchedule,
+                        icon: const Icon(Icons.schedule),
+                      ),
+                      IconButton(
+                        key: ValueKey<String>('cancel-${spec.type}'),
+                        tooltip: 'Cancel ${spec.label}',
+                        onPressed: onCancel,
+                        icon: const Icon(Icons.cancel_outlined),
+                      ),
+                    ],
+                  ),
                 ],
               ),
-            ),
-            IconButton(
-              key: ValueKey<String>('show-${spec.type}'),
-              tooltip: 'Show ${spec.label} now',
-              onPressed: onShow,
-              icon: const Icon(Icons.notification_add_outlined),
-            ),
-            IconButton(
-              key: ValueKey<String>('schedule-${spec.type}'),
-              tooltip: 'Schedule ${spec.label} in 10 seconds',
-              onPressed: onSchedule,
-              icon: const Icon(Icons.schedule),
             ),
           ],
         ),

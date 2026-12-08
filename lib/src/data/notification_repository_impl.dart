@@ -3,6 +3,7 @@ import '../data/datasources/notification_local_data_source.dart';
 import '../data/datasources/notification_remote_data_source.dart';
 import '../domain/notification_repository.dart';
 import '../models/app_notification.dart';
+import '../models/notification_fetch_result.dart';
 
 /// Remote first repository that keeps a local cache for offline fallback.
 class NotificationRepositoryImpl implements NotificationRepository {
@@ -20,7 +21,7 @@ class NotificationRepositoryImpl implements NotificationRepository {
   final NotificationLogger _logger;
 
   @override
-  Future<List<AppNotification>> getNotifications() async {
+  Future<NotificationFetchResult> getNotifications() async {
     List<AppNotification> remoteItems;
     try {
       remoteItems = await _remote.fetchNotifications();
@@ -33,7 +34,7 @@ class NotificationRepositoryImpl implements NotificationRepository {
       if (cached.isEmpty) {
         rethrow;
       }
-      return cached;
+      return NotificationFetchResult(notifications: cached, isStale: true);
     }
 
     final readIds = <String>{};
@@ -61,7 +62,7 @@ class NotificationRepositoryImpl implements NotificationRepository {
       _logger.warning('Writing the notification cache failed.', error);
     }
 
-    return merged;
+    return NotificationFetchResult(notifications: merged);
   }
 
   @override

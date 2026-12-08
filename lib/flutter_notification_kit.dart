@@ -16,6 +16,7 @@ export 'src/domain/usecases/get_unread_count.dart';
 export 'src/domain/usecases/mark_as_read.dart';
 export 'src/models/app_notification.dart';
 export 'src/models/notification_channel_config.dart';
+export 'src/models/notification_fetch_result.dart';
 export 'src/models/notification_kit_config.dart';
 export 'src/models/notification_link.dart';
 export 'src/models/notification_permission_status.dart';

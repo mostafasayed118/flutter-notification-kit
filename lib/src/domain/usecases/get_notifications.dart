@@ -1,5 +1,5 @@
+import '../../models/notification_fetch_result.dart';
 import '../notification_repository.dart';
-import '../../models/app_notification.dart';
 
 /// Loads the notification list.
 class GetNotifications {
@@ -9,5 +9,5 @@ class GetNotifications {
   final NotificationRepository _repository;
 
   /// Runs the use case.
-  Future<List<AppNotification>> call() => _repository.getNotifications();
+  Future<NotificationFetchResult> call() => _repository.getNotifications();
 }

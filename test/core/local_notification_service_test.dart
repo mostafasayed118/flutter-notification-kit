@@ -216,6 +216,33 @@ void main() {
       },
     );
 
+    test('rejects an unknown time zone with a kit error naming it', () async {
+      final invalid = FlutterLocalNotificationService(
+        config: const NotificationKitConfig(
+          androidIcon: 'x',
+          channels: <NotificationChannelConfig>[
+            NotificationChannelConfig(id: 'orders', name: 'Orders'),
+          ],
+          defaultChannelId: 'orders',
+          timeZoneName: 'Africa/Nowhere',
+        ),
+        logger: logger,
+      );
+      addTearDown(invalid.dispose);
+
+      await expectLater(
+        invalid.initialize(),
+        throwsA(
+          isA<NotificationKitException>().having(
+            (NotificationKitException error) => error.message,
+            'message',
+            contains('Africa/Nowhere'),
+          ),
+        ),
+      );
+      expect(plugin.count('initialize'), 0);
+    });
+
     test('maps every importance and a channel without a sound', () async {
       final rich = FlutterLocalNotificationService(
         config: const NotificationKitConfig(
@@ -371,6 +398,26 @@ void main() {
       },
     );
 
+    test('forwards the badge number on iOS', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      FlutterLocalNotificationsPlatform.instance =
+          IOSFlutterLocalNotificationsPlugin();
+
+      await service.schedule(
+        ScheduledAppNotification(
+          notification: buildNotification(id: '16', type: 'orders'),
+          scheduledAt: DateTime.now().add(const Duration(days: 1)),
+          badgeNumber: 7,
+        ),
+      );
+
+      final arguments = _arguments(plugin.lastCall('zonedSchedule')!);
+      final details = _arguments(
+        MethodCall('platformSpecifics', arguments['platformSpecifics']),
+      );
+      expect(details['badgeNumber'], 7);
+    });
+
     test('maps daily and weekly repeats', () async {
       final scheduledAt = DateTime.now().add(const Duration(days: 1));
 
@@ -513,6 +560,15 @@ void main() {
   });
 
   group('links', () {
+    test('initializes the service before reading the launch details', () async {
+      expect(service.isInitialized, isFalse);
+
+      await service.initialLink();
+
+      expect(service.isInitialized, isTrue);
+      expect(plugin.count('initialize'), 1);
+    });
+
     test('returns no launch link when the app was not launched', () async {
       expect(await service.initialLink(), isNull);
     });

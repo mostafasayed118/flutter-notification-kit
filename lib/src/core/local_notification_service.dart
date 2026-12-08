@@ -34,6 +34,8 @@ abstract interface class LocalNotificationService {
   Stream<NotificationLink> get links;
 
   /// Returns the link that launched the app, if any.
+  ///
+  /// Initializes the service first when [initialize] was not called yet.
   Future<NotificationLink?> initialLink();
 
   /// Shows a notification immediately.
@@ -42,6 +44,9 @@ abstract interface class LocalNotificationService {
   Future<void> show(AppNotification notification, {int? badgeNumber});
 
   /// Schedules a notification at a wall clock time in the kit time zone.
+  ///
+  /// [ScheduledAppNotification.badgeNumber] updates the iOS app icon badge
+  /// when the notification fires.
   Future<void> schedule(ScheduledAppNotification scheduled);
 
   /// Cancels a pending or displayed notification.
@@ -119,7 +124,14 @@ class FlutterLocalNotificationService implements LocalNotificationService {
 
     _config.validate();
     tz_data.initializeTimeZones();
-    _location = _locationResolver(_config.timeZoneName);
+    try {
+      _location = _locationResolver(_config.timeZoneName);
+    } on tz.LocationNotFoundException {
+      throw NotificationKitException(
+        'Unknown time zone "${_config.timeZoneName}". Use an IANA name such '
+        'as Africa/Cairo.',
+      );
+    }
 
     final settings = InitializationSettings(
       android: AndroidInitializationSettings(_config.androidIcon),
@@ -191,7 +203,10 @@ class FlutterLocalNotificationService implements LocalNotificationService {
         title: scheduled.notification.title,
         body: scheduled.notification.body,
         scheduledDate: scheduledDate,
-        notificationDetails: _detailsFor(channel),
+        notificationDetails: _detailsFor(
+          channel,
+          badgeNumber: scheduled.badgeNumber,
+        ),
         androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
         payload: _normalizePayload(scheduled.notification.payload),
         matchDateTimeComponents: _repeatComponents(scheduled.repeat),
@@ -228,6 +243,7 @@ class FlutterLocalNotificationService implements LocalNotificationService {
 
   @override
   Future<NotificationLink?> initialLink() async {
+    await _ensureInitialized();
     final details = await _plugin.getNotificationAppLaunchDetails();
     if (details == null || !details.didNotificationLaunchApp) {
       return null;
