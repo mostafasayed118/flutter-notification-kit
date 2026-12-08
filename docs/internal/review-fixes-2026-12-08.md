@@ -4,7 +4,7 @@ Branch: `feat/review-fixes-2026-12-08`
 Base: `master` at `512f9c8`
 Code commits: `d82cb91e6392615250224d67676b8945962d2e3a` (review fixes) and
 `63f37237912652ab7db9acc78540ba0079b0539c` (demo fail-remote toggle)
-CI-verified head: `708f82fca1a3444dfb6b02fd14fd955513fc4971`
+CI-verified head: `98bb5c22f075703c5737e5a8320591acdb076f06`
 Draft PR: https://github.com/mostafasayed118/flutter-notification-kit/pull/6
 Status: open draft, not merged. `master` was not changed. CI run #13 is green
 on `708f82f`. The toggle commit and the stale-cache device verification came
@@ -182,7 +182,8 @@ flutter test test/data/notification_repository_impl_test.dart test/presentation/
 
 The inbox offline line is covered by
 `example/test/inbox_page_test.dart: shows the offline line when the data came from the cache`.
-The device check for this line is not done. See the required follow-up section.
+The device check for this line is verified. See the 'Stale cache on a device,
+verified' section below.
 
 Docs: `README.md` describes the stale flag and the sign out sequence:
 
@@ -278,6 +279,9 @@ a failure.
 | #11 | `2ce8214` | completed | cancelled by concurrency | 14:36:12 to 14:39:11 | https://github.com/mostafasayed118/flutter-notification-kit/actions/runs/48083363461 |
 | #12 | `c5d9c26` | completed | success | 14:38:54 to 14:43:51 | https://github.com/mostafasayed118/flutter-notification-kit/actions/runs/48083901253 |
 | #13 | `708f82f` | completed | success | 14:58:59 to 15:03:24 | https://github.com/mostafasayed118/flutter-notification-kit/actions/runs/48087907471 |
+| #14 | `98bb5c2` | completed | success | 15:45:07 to 15:49:35 | https://github.com/mostafasayed118/flutter-notification-kit/actions/runs/48097386673 |
+
+The CI job durations overlap, so the wall-clock total is authoritative, not the sum of the job durations.
 
 Run #12 jobs:
 
