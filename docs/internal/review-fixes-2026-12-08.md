@@ -574,3 +574,4 @@ connected, the check above ran to completion.
   the latest run.
 - Merge: not approved by this report. The owner merges. The stale cache device
   check is verified on 2026-12-08 and no longer blocks the merge.
+This report is verified through run #16; the PR body is authoritative for the latest run.
