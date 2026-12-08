@@ -29,7 +29,7 @@ final class NotificationsEmpty extends NotificationsState {
 }
 
 /// Notifications are available.
-final class NotificationsLoaded extends NotificationsState {
+class NotificationsLoaded extends NotificationsState {
   /// Creates the loaded state.
   const NotificationsLoaded({
     required this.notifications,
@@ -48,6 +48,30 @@ final class NotificationsLoaded extends NotificationsState {
 
   @override
   List<Object?> get props => <Object?>[notifications, unreadCount, isStale];
+}
+
+/// Marking one notification as read failed.
+///
+/// The list is unchanged and the notification stays unread. The user can
+/// retry the same operation from the inbox.
+final class NotificationsMarkAsReadFailed extends NotificationsLoaded {
+  /// Creates a mark as read failure state.
+  const NotificationsMarkAsReadFailed({
+    required this.id,
+    required this.message,
+    required super.notifications,
+    required super.unreadCount,
+    super.isStale,
+  });
+
+  /// Identifier of the notification that could not be marked as read.
+  final String id;
+
+  /// Human readable failure message.
+  final String message;
+
+  @override
+  List<Object?> get props => <Object?>[...super.props, id, message];
 }
 
 /// Loading notifications failed.

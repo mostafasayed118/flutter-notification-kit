@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_notification_kit/flutter_notification_kit.dart';
@@ -73,17 +74,40 @@ void main() {
     final logger = TestNotificationLogger();
     final source = HiveNotificationLocalDataSource(box: box, logger: logger);
     await box.put(
-      'good',
-      '{"id":"1","title":"a","body":"b","type":"system",'
-          '"createdAt":"2026-12-08T00:00:00.000Z"}',
+      HiveNotificationLocalDataSource.cacheKey,
+      jsonEncode(<Object?>[
+        <String, Object?>{
+          'id': '1',
+          'title': 'a',
+          'body': 'b',
+          'type': 'system',
+          'createdAt': '2026-12-08T00:00:00.000Z',
+        },
+        'not-json',
+      ]),
     );
-    await box.put('bad', 'not-json');
 
     final result = await source.readAll();
 
     expect(result, hasLength(1));
     expect(result.single.id, '1');
     expect(logger.warnings, hasLength(1));
+  });
+
+  test('stores the whole list under one key with one put', () async {
+    final source = HiveNotificationLocalDataSource(box: box);
+
+    await source.writeAll(<AppNotification>[
+      buildNotification(id: '1'),
+      buildNotification(id: '2'),
+    ]);
+
+    expect(box.length, 1);
+    expect(box.keys.single, HiveNotificationLocalDataSource.cacheKey);
+    final raw = box.get(HiveNotificationLocalDataSource.cacheKey);
+    expect(raw, isNotNull);
+    final decoded = jsonDecode(raw!) as List<Object?>;
+    expect(decoded, hasLength(2));
   });
 
   test('marks one notification as read', () async {

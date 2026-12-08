@@ -240,7 +240,7 @@ void main() {
   );
 
   blocTest<NotificationsCubit, NotificationsState>(
-    'markAsRead keeps the loaded state when persistence fails',
+    'markAsRead emits a failure state when persistence fails',
     build: () {
       when(() => getNotifications()).thenAnswer(
         (_) async => fetchResult(<AppNotification>[
@@ -262,9 +262,69 @@ void main() {
         'unread',
         2,
       ),
+      isA<NotificationsMarkAsReadFailed>()
+          .having((NotificationsMarkAsReadFailed state) => state.id, 'id', '1')
+          .having(
+            (NotificationsMarkAsReadFailed state) => state.message,
+            'message',
+            'Could not mark the notification as read.',
+          )
+          .having(
+            (NotificationsMarkAsReadFailed state) => state.unreadCount,
+            'unread',
+            2,
+          )
+          .having(
+            (NotificationsMarkAsReadFailed state) =>
+                state.notifications.first.isRead,
+            'first read',
+            isFalse,
+          ),
     ],
     verify: (_) {
       expect(logger.warnings, hasLength(1));
     },
+  );
+
+  blocTest<NotificationsCubit, NotificationsState>(
+    'markAsRead retries from the failure state',
+    build: () {
+      when(() => getNotifications()).thenAnswer(
+        (_) async => fetchResult(<AppNotification>[buildNotification(id: '1')]),
+      );
+      var attempts = 0;
+      when(() => markAsRead('1')).thenAnswer((_) async {
+        attempts++;
+        if (attempts == 1) {
+          throw Exception('disk full');
+        }
+      });
+      return cubit;
+    },
+    act: (NotificationsCubit cubit) async {
+      await cubit.load();
+      await cubit.markAsRead('1');
+      await cubit.markAsRead('1');
+    },
+    expect: () => <Matcher>[
+      equals(const NotificationsLoading()),
+      isA<NotificationsLoaded>().having(
+        (NotificationsLoaded state) => state.unreadCount,
+        'unread',
+        1,
+      ),
+      isA<NotificationsMarkAsReadFailed>(),
+      isA<NotificationsLoaded>()
+          .having(
+            (NotificationsLoaded state) => state.notifications.single.isRead,
+            'read',
+            isTrue,
+          )
+          .having(
+            (NotificationsLoaded state) => state.unreadCount,
+            'unread',
+            0,
+          ),
+    ],
   );
 }

@@ -32,17 +32,39 @@ class HiveNotificationLocalDataSource implements NotificationLocalDataSource {
   }) : _box = box,
        _logger = logger;
 
+  /// Key that holds the whole cached notification list.
+  static const String cacheKey = 'notifications';
+
   final Box<String> _box;
   final NotificationLogger _logger;
 
   @override
   Future<List<AppNotification>> readAll() async {
+    final raw = _box.get(cacheKey);
+    if (raw == null) {
+      return <AppNotification>[];
+    }
     final result = <AppNotification>[];
-    for (final raw in _box.values) {
-      final notification = _decode(raw);
-      if (notification != null) {
-        result.add(notification);
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) {
+        throw const FormatException('Cached notifications are not a list.');
       }
+      for (final item in decoded) {
+        try {
+          if (item is! Map) {
+            throw const FormatException(
+              'Cached notification is not an object.',
+            );
+          }
+          result.add(AppNotification.fromJson(Map<String, Object?>.from(item)));
+        } catch (error) {
+          _logger.warning('Skipping corrupt cached notification.', error);
+        }
+      }
+    } catch (error) {
+      _logger.warning('Skipping corrupt notification cache.', error);
+      return <AppNotification>[];
     }
     result.sort(
       (AppNotification a, AppNotification b) =>
@@ -53,44 +75,34 @@ class HiveNotificationLocalDataSource implements NotificationLocalDataSource {
 
   @override
   Future<void> writeAll(List<AppNotification> notifications) async {
-    await _box.clear();
-    await _box.putAll(<String, String>{
-      for (final notification in notifications)
-        notification.id: jsonEncode(notification.toJson()),
-    });
+    await _box.put(
+      cacheKey,
+      jsonEncode(<Object?>[
+        for (final notification in notifications) notification.toJson(),
+      ]),
+    );
   }
 
   @override
   Future<void> markAsRead(String id) async {
-    final raw = _box.get(id);
+    final raw = _box.get(cacheKey);
     if (raw == null) {
       return;
     }
-    final notification = _decode(raw);
-    if (notification == null) {
+    final notifications = await readAll();
+    final index = notifications.indexWhere(
+      (AppNotification item) => item.id == id,
+    );
+    if (index == -1) {
       return;
     }
-    await _box.put(
-      id,
-      jsonEncode(notification.copyWith(isRead: true).toJson()),
-    );
+    final updated = List<AppNotification>.of(notifications);
+    updated[index] = updated[index].copyWith(isRead: true);
+    await writeAll(updated);
   }
 
   @override
   Future<void> clear() async {
     await _box.clear();
-  }
-
-  AppNotification? _decode(String raw) {
-    try {
-      final json = jsonDecode(raw);
-      if (json is! Map) {
-        throw const FormatException('Cached notification is not an object.');
-      }
-      return AppNotification.fromJson(Map<String, Object?>.from(json));
-    } catch (error) {
-      _logger.warning('Skipping corrupt cached notification.', error);
-      return null;
-    }
   }
 }

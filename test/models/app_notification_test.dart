@@ -40,6 +40,30 @@ void main() {
       expect(notification.payload, isNull);
     });
 
+    test('coerces an empty title to null', () {
+      final notification = AppNotification(
+        id: '1',
+        title: '',
+        body: 'Body',
+        type: 'system',
+        createdAt: DateTime.utc(2026, 12, 8),
+      );
+
+      expect(notification.title, isNull);
+    });
+
+    test('coerces an empty title from JSON to null', () {
+      final notification = AppNotification.fromJson(<String, Object?>{
+        'id': '1',
+        'title': '',
+        'body': 'Body',
+        'type': 'system',
+        'createdAt': '2026-12-08T09:30:00Z',
+      });
+
+      expect(notification.title, isNull);
+    });
+
     test('encodes map payloads as JSON strings', () {
       final notification = AppNotification.fromJson(<String, Object?>{
         'id': '1',

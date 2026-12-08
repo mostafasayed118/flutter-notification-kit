@@ -11,6 +11,7 @@ import 'helpers/fake_notification_repository.dart';
 AppNotification buildItem(
   String id, {
   String? title,
+  String type = 'order_updates',
   bool isRead = false,
   DateTime? createdAt,
   String? payload,
@@ -19,7 +20,7 @@ AppNotification buildItem(
     id: id,
     title: title ?? 'Title $id',
     body: 'Body $id',
-    type: 'order_updates',
+    type: type,
     isRead: isRead,
     createdAt: createdAt ?? DateTime.utc(2026, 12, 8),
     payload: payload,
@@ -161,6 +162,50 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(service.cancelled, <int>[buildItem('n1').notificationId]);
+  });
+
+  testWidgets('shows a type based fallback when the title is empty', (
+    WidgetTester tester,
+  ) async {
+    repository.notifications = <AppNotification>[
+      buildItem('no-title', title: '', type: 'order_confirmed'),
+    ];
+
+    await pumpInbox(tester);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Order confirmed'), findsOneWidget);
+    expect(find.text(''), findsNothing);
+  });
+
+  testWidgets('shows a 10 second SnackBar with Retry when markAsRead fails', (
+    WidgetTester tester,
+  ) async {
+    repository.notifications = <AppNotification>[buildItem('n1')];
+    repository.markAsReadError = Exception('disk full');
+
+    await pumpInbox(tester);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Title n1'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SnackBar), findsOneWidget);
+    final snackBar = tester.widget<SnackBar>(find.byType(SnackBar));
+    expect(snackBar.duration, const Duration(seconds: 10));
+    expect(find.byType(SnackBarAction), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+    expect(
+      find.text('Could not mark the notification as read.'),
+      findsOneWidget,
+    );
+
+    repository.markAsReadError = null;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+
+    expect(repository.markedRead, <String>['n1', 'n1']);
+    expect(find.text('0 unread'), findsOneWidget);
   });
 
   testWidgets('shows the offline line when the data came from the cache', (

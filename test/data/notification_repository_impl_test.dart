@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_notification_kit/flutter_notification_kit.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -101,6 +103,232 @@ void main() {
       );
     });
 
+    test(
+      'returns stale cache when the remote call times out and cache has data',
+      () async {
+        final cached = <AppNotification>[
+          buildNotification(id: 'cached', isRead: true),
+        ];
+        final pending = Completer<List<AppNotification>>();
+        when(
+          () => remote.fetchNotifications(),
+        ).thenAnswer((_) => pending.future);
+        when(() => local.readAll()).thenAnswer((_) async => cached);
+        final timedRepository = NotificationRepositoryImpl(
+          remote: remote,
+          local: local,
+          logger: logger,
+          remoteTimeout: const Duration(milliseconds: 20),
+        );
+
+        final result = await timedRepository.getNotifications();
+
+        expect(result.notifications, cached);
+        expect(result.isStale, isTrue);
+        expect(logger.warnings, hasLength(1));
+      },
+    );
+
+    test('rethrows the timeout when the cache is empty', () async {
+      final pending = Completer<List<AppNotification>>();
+      when(() => remote.fetchNotifications()).thenAnswer((_) => pending.future);
+      when(() => local.readAll()).thenAnswer((_) async => <AppNotification>[]);
+      final timedRepository = NotificationRepositoryImpl(
+        remote: remote,
+        local: local,
+        logger: logger,
+        remoteTimeout: const Duration(milliseconds: 20),
+      );
+
+      await expectLater(
+        timedRepository.getNotifications(),
+        throwsA(isA<TimeoutException>()),
+      );
+    });
+
+    test(
+      'retries a transient failure up to 3 attempts then succeeds',
+      () async {
+        final remoteItems = <AppNotification>[
+          buildNotification(id: '1'),
+          buildNotification(id: '2'),
+        ];
+        var attempts = 0;
+        when(() => remote.fetchNotifications()).thenAnswer((_) async {
+          attempts++;
+          if (attempts < 3) {
+            throw const NotificationFetchException('offline');
+          }
+          return remoteItems;
+        });
+        when(
+          () => local.readAll(),
+        ).thenAnswer((_) async => <AppNotification>[]);
+        when(() => local.writeAll(any())).thenAnswer((_) async {});
+        final retryRepository = NotificationRepositoryImpl(
+          remote: remote,
+          local: local,
+          logger: logger,
+          retryDelay: (_) async {},
+        );
+
+        final result = await retryRepository.getNotifications();
+
+        expect(attempts, 3);
+        expect(result.notifications, remoteItems);
+        expect(result.isStale, isFalse);
+      },
+    );
+
+    test('does not retry a permanent 4xx failure', () async {
+      when(() => remote.fetchNotifications()).thenThrow(
+        const NotificationFetchException('bad request', statusCode: 400),
+      );
+      when(() => local.readAll()).thenAnswer((_) async => <AppNotification>[]);
+      final retryRepository = NotificationRepositoryImpl(
+        remote: remote,
+        local: local,
+        logger: logger,
+        retryDelay: (_) async {},
+      );
+
+      await expectLater(
+        retryRepository.getNotifications(),
+        throwsA(isA<NotificationFetchException>()),
+      );
+      verify(() => remote.fetchNotifications()).called(1);
+    });
+
+    test('returns cached data immediately without retrying', () async {
+      final cached = <AppNotification>[buildNotification(id: 'cached')];
+      when(
+        () => remote.fetchNotifications(),
+      ).thenThrow(const NotificationFetchException('offline'));
+      when(() => local.readAll()).thenAnswer((_) async => cached);
+      var delayCalls = 0;
+      final retryRepository = NotificationRepositoryImpl(
+        remote: remote,
+        local: local,
+        logger: logger,
+        retryDelay: (_) async => delayCalls++,
+      );
+
+      final result = await retryRepository.getNotifications();
+
+      expect(result.notifications, cached);
+      expect(result.isStale, isTrue);
+      expect(delayCalls, 0);
+      verify(() => remote.fetchNotifications()).called(1);
+    });
+
+    test('still retries when the cache read itself fails', () async {
+      final remoteItems = <AppNotification>[buildNotification(id: '1')];
+      var attempts = 0;
+      when(() => remote.fetchNotifications()).thenAnswer((_) async {
+        attempts++;
+        if (attempts < 3) {
+          throw const NotificationFetchException('offline');
+        }
+        return remoteItems;
+      });
+      var reads = 0;
+      when(() => local.readAll()).thenAnswer((_) async {
+        reads++;
+        if (reads == 1) {
+          throw Exception('cache read failed');
+        }
+        return <AppNotification>[];
+      });
+      when(() => local.writeAll(any())).thenAnswer((_) async {});
+      final retryRepository = NotificationRepositoryImpl(
+        remote: remote,
+        local: local,
+        logger: logger,
+        retryDelay: (_) async {},
+      );
+
+      final result = await retryRepository.getNotifications();
+
+      expect(attempts, 3);
+      expect(result.notifications, remoteItems);
+      expect(result.isStale, isFalse);
+    });
+
+    test(
+      'trims notifications older than 30 days from the cache write',
+      () async {
+        final now = DateTime.utc(2026, 12, 8, 12);
+        final fresh = buildNotification(
+          id: 'fresh',
+          createdAt: now.subtract(const Duration(days: 29)),
+        );
+        final boundary = buildNotification(
+          id: 'boundary',
+          createdAt: now.subtract(const Duration(days: 30)),
+        );
+        final stale = buildNotification(
+          id: 'stale',
+          createdAt: now.subtract(const Duration(days: 30, hours: 1)),
+        );
+        when(
+          () => remote.fetchNotifications(),
+        ).thenAnswer((_) async => <AppNotification>[stale, fresh, boundary]);
+        when(
+          () => local.readAll(),
+        ).thenAnswer((_) async => <AppNotification>[]);
+        when(() => local.writeAll(any())).thenAnswer((_) async {});
+        final retentionRepository = NotificationRepositoryImpl(
+          remote: remote,
+          local: local,
+          logger: logger,
+          now: () => now,
+        );
+
+        await retentionRepository.getNotifications();
+
+        final written =
+            verify(() => local.writeAll(captureAny())).captured.single
+                as List<AppNotification>;
+        expect(
+          written.map((AppNotification item) => item.id),
+          unorderedEquals(<String>['fresh', 'boundary']),
+        );
+      },
+    );
+
+    test('keeps only the 100 most recent notifications in the cache', () async {
+      final now = DateTime.utc(2026, 12, 8, 12);
+      final items = <AppNotification>[
+        for (var i = 0; i < 120; i++)
+          buildNotification(
+            id: 'n$i',
+            createdAt: now.subtract(Duration(minutes: i)),
+          ),
+      ];
+      when(
+        () => remote.fetchNotifications(),
+      ).thenAnswer((_) async => items.reversed.toList());
+      when(() => local.readAll()).thenAnswer((_) async => <AppNotification>[]);
+      when(() => local.writeAll(any())).thenAnswer((_) async {});
+      final retentionRepository = NotificationRepositoryImpl(
+        remote: remote,
+        local: local,
+        logger: logger,
+        now: () => now,
+      );
+
+      await retentionRepository.getNotifications();
+
+      final written =
+          verify(() => local.writeAll(captureAny())).captured.single
+              as List<AppNotification>;
+      expect(written, hasLength(100));
+      expect(
+        written.map((AppNotification item) => item.id),
+        unorderedEquals(<String>[for (var i = 0; i < 100; i++) 'n$i']),
+      );
+    });
+
     test('still returns remote data when the cache write fails', () async {
       final remoteItems = <AppNotification>[buildNotification(id: '1')];
       when(
@@ -125,6 +353,30 @@ void main() {
     verify(() => local.markAsRead('1')).called(1);
   });
 
+  test('serializes two concurrent markAsRead calls', () async {
+    final racyLocal = _RacyLocalDataSource(<AppNotification>[
+      buildNotification(id: '1'),
+      buildNotification(id: '2'),
+    ]);
+    final racyRepository = NotificationRepositoryImpl(
+      remote: remote,
+      local: racyLocal,
+    );
+
+    await Future.wait(<Future<void>>[
+      racyRepository.markAsRead('1'),
+      racyRepository.markAsRead('2'),
+    ]);
+
+    final cached = await racyLocal.readAll();
+    expect(
+      cached
+          .where((AppNotification item) => item.isRead)
+          .map((item) => item.id),
+      unorderedEquals(<String>['1', '2']),
+    );
+  });
+
   test('getUnreadCount counts unread cached notifications', () async {
     when(() => local.readAll()).thenAnswer(
       (_) async => <AppNotification>[
@@ -144,4 +396,35 @@ void main() {
 
     verify(() => local.clear()).called(1);
   });
+}
+
+class _RacyLocalDataSource implements NotificationLocalDataSource {
+  _RacyLocalDataSource(List<AppNotification> items) : _items = items;
+
+  List<AppNotification> _items;
+
+  @override
+  Future<List<AppNotification>> readAll() async =>
+      List<AppNotification>.of(_items);
+
+  @override
+  Future<void> writeAll(List<AppNotification> notifications) async {
+    await Future<void>.delayed(const Duration(milliseconds: 1));
+    _items = List<AppNotification>.of(notifications);
+  }
+
+  @override
+  Future<void> markAsRead(String id) async {
+    final current = await readAll();
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    _items = <AppNotification>[
+      for (final item in current)
+        item.id == id ? item.copyWith(isRead: true) : item,
+    ];
+  }
+
+  @override
+  Future<void> clear() async {
+    _items = <AppNotification>[];
+  }
 }

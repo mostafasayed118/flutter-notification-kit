@@ -13,6 +13,7 @@ class FakeNotificationRepository implements NotificationRepository {
   int clearCalls = 0;
   bool stale = false;
   Object? fetchError;
+  Object? markAsReadError;
   Completer<List<AppNotification>>? pendingFetch;
   final List<String> markedRead = <String>[];
 
@@ -40,6 +41,10 @@ class FakeNotificationRepository implements NotificationRepository {
   @override
   Future<void> markAsRead(String id) async {
     markedRead.add(id);
+    final error = markAsReadError;
+    if (error != null) {
+      throw error;
+    }
     _notifications = <AppNotification>[
       for (final item in _notifications)
         item.id == id ? item.copyWith(isRead: true) : item,

@@ -5,16 +5,18 @@ import 'package:equatable/equatable.dart';
 /// A notification that can be cached, listed and displayed by a Flutter app.
 class AppNotification extends Equatable {
   /// Creates an [AppNotification].
+  ///
+  /// An empty [title] is stored as null.
   const AppNotification({
     required this.id,
-    required this.title,
+    required String? title,
     required this.body,
     required this.type,
     required this.createdAt,
     this.relatedId,
     this.isRead = false,
     this.payload,
-  });
+  }) : _title = title;
 
   /// Builds a notification from the JSON contract used by the backend.
   ///
@@ -47,7 +49,7 @@ class AppNotification extends Equatable {
 
     return AppNotification(
       id: id.toString(),
-      title: title is String ? title : '',
+      title: title is String ? title : null,
       body: body is String ? body : '',
       type: type,
       relatedId: relatedId?.toString(),
@@ -60,8 +62,16 @@ class AppNotification extends Equatable {
   /// Stable identifier supplied by the backend.
   final String id;
 
-  /// Short notification title.
-  final String title;
+  final String? _title;
+
+  /// Short notification title, or null when the backend sent an empty title.
+  String? get title {
+    final value = _title;
+    if (value == null || value.isEmpty) {
+      return null;
+    }
+    return value;
+  }
 
   /// Notification body.
   final String body;
