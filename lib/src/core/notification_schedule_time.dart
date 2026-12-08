@@ -5,6 +5,7 @@ import 'package:timezone/timezone.dart' as tz;
 /// The fields of [wallClock] are copied as is, so a reminder requested for
 /// 09:00 fires at 09:00 in the configured zone even when the device uses a
 /// different time zone.
+/// Ambiguous DST-end times use the second occurrence (post-transition offset).
 tz.TZDateTime toZonedWallClock(DateTime wallClock, tz.Location location) {
   return tz.TZDateTime(
     location,
