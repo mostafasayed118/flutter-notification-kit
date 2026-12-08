@@ -1,7 +1,7 @@
 # Egypt DST tests report, 2026-12-08
 
 Branch: `test/egypt-dst-2026-12-08`, created from `master` at
-`16bbc88cfa3313923220a899620e027dac6f0d20`. No new branch was created.
+`16bbc88cfa3313923220a899620e027dac6f0d20`.
 
 Change: 4 new tests appended to `test/core/notification_schedule_time_test.dart`;
 the 2 existing tests are unchanged. The ambiguous repeated-hour test now expects
@@ -43,5 +43,4 @@ Result: PASS, 33 tests passed.
 
 ## State
 
-The test file and the doc comment are modified, and this report is untracked.
-Nothing was committed, pushed, opened as a PR, or merged.
+The test file and the doc comment are modified, and this report is part of the change. Branch test/egypt-dst-2026-12-08, open as draft PR #7. Merge decision pending at the time this report was written.
