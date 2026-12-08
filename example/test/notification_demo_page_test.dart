@@ -12,6 +12,7 @@ Future<void> pumpDemoPage(
   WidgetTester tester,
   FakeLocalNotificationService service, {
   FakeNotificationRepository? repository,
+  MockNotificationRemoteDataSource? mockRemote,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -21,6 +22,7 @@ Future<void> pumpDemoPage(
       home: NotificationDemoPage(
         service: service,
         repository: repository ?? FakeNotificationRepository(),
+        mockRemote: mockRemote,
       ),
     ),
   );
@@ -39,6 +41,26 @@ void main() {
       expect(find.text(spec.type), findsOneWidget, reason: spec.type);
       expect(find.text(spec.label), findsOneWidget, reason: spec.type);
     }
+  });
+
+  testWidgets('fail remote toggle flips the live mock flag', (
+    WidgetTester tester,
+  ) async {
+    final mockRemote = MockNotificationRemoteDataSource();
+    await pumpDemoPage(
+      tester,
+      FakeLocalNotificationService(),
+      mockRemote: mockRemote,
+    );
+
+    expect(mockRemote.failOnDemand, isFalse);
+
+    final toggle = find.byKey(const Key('fail-remote-toggle'));
+    await tester.ensureVisible(toggle);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+
+    expect(mockRemote.failOnDemand, isTrue);
   });
 
   testWidgets('showing the same type twice uses two different ids', (

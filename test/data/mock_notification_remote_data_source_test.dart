@@ -51,4 +51,27 @@ void main() {
 
     expect(await source.fetchNotifications(), isEmpty);
   });
+
+  test(
+    'fails at fetch time when failOnDemand is enabled after construction',
+    () async {
+      final source = MockNotificationRemoteDataSource(
+        notifications: <AppNotification>[buildNotification(id: '1')],
+      );
+
+      expect(source.failOnDemand, isFalse);
+      expect(await source.fetchNotifications(), hasLength(1));
+
+      source.failOnDemand = true;
+
+      await expectLater(
+        source.fetchNotifications(),
+        throwsA(isA<NotificationFetchException>()),
+      );
+
+      source.failOnDemand = false;
+
+      expect(await source.fetchNotifications(), hasLength(1));
+    },
+  );
 }

@@ -17,6 +17,7 @@ class NotificationKitDemoApp extends StatefulWidget {
     super.key,
     required this.notificationService,
     required this.repository,
+    this.mockRemote,
   });
 
   /// Service used by the demo screen. The caller owns its lifecycle.
@@ -24,6 +25,12 @@ class NotificationKitDemoApp extends StatefulWidget {
 
   /// Repository used by the demo screen and the inbox.
   final NotificationRepository repository;
+
+  /// Live mock remote used by the fail-on-demand demo toggle.
+  ///
+  /// The demo page flips the flag on this instance. It is the same instance
+  /// that [repository] was built with.
+  final MockNotificationRemoteDataSource? mockRemote;
 
   @override
   State<NotificationKitDemoApp> createState() => _NotificationKitDemoAppState();
@@ -111,6 +118,7 @@ class _NotificationKitDemoAppState extends State<NotificationKitDemoApp> {
       home: NotificationDemoPage(
         service: widget.notificationService,
         repository: widget.repository,
+        mockRemote: widget.mockRemote,
       ),
       onGenerateRoute: (RouteSettings settings) {
         if (settings.name == InboxPage.routeName) {

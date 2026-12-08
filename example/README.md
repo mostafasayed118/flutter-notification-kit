@@ -47,6 +47,18 @@ Hive box and seeds `MockNotificationRemoteDataSource` with the 13 types. The 13
 types, their channels, routes, and payloads are in
 `lib/demo_notification_catalog.dart`.
 
+### Debug-only fail-remote toggle
+
+The demo page has a `Fail remote fetch (demo only)` switch. It is off by
+default. The switch flips `failOnDemand` on the live
+`MockNotificationRemoteDataSource` that `lib/main.dart` injects into the
+repository, so the next inbox load throws from the mock. The repository then
+falls back to the Hive cache and the inbox shows
+`Showing cached notifications. You are offline.` with the cached rows.
+
+This control is for device verification of the cache fallback only. It is not
+enabled by default and it does not change the production package behavior.
+
 ## Notification sounds
 
 The package does not bundle sounds. The example app owns four short chimes:

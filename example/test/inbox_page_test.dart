@@ -178,4 +178,97 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets(
+    'shows the cached rows and offline line when the remote fails on demand',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final seed = <AppNotification>[
+        for (var index = 0; index < 13; index++)
+          buildItem(
+            'seed-$index',
+            title: 'Seed $index',
+            createdAt: DateTime.utc(
+              2026,
+              12,
+              8,
+            ).subtract(Duration(minutes: index)),
+          ),
+      ];
+      final remote = MockNotificationRemoteDataSource(notifications: seed);
+      final local = InMemoryNotificationLocalDataSource();
+      final realRepository = NotificationRepositoryImpl(
+        remote: remote,
+        local: local,
+      );
+
+      final first = await realRepository.getNotifications();
+      expect(first.notifications, hasLength(13));
+      expect(first.isStale, isFalse);
+
+      remote.failOnDemand = true;
+
+      final second = await realRepository.getNotifications();
+      expect(second.notifications, hasLength(13));
+      expect(second.isStale, isTrue);
+      expect(
+        second.notifications.map((AppNotification item) => item.id),
+        seed.map((AppNotification item) => item.id),
+      );
+
+      final staleCubit = NotificationsCubit(
+        getNotifications: GetNotifications(realRepository),
+        markAsRead: MarkAsRead(realRepository),
+      );
+      addTearDown(staleCubit.close);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: InboxPage(
+            cubit: staleCubit,
+            service: service,
+            onOpenLink: opened.add,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Showing cached notifications. You are offline.'),
+        findsOneWidget,
+      );
+      expect(find.byType(ListTile), findsNWidgets(13));
+    },
+  );
+}
+
+class InMemoryNotificationLocalDataSource
+    implements NotificationLocalDataSource {
+  List<AppNotification> _items = <AppNotification>[];
+
+  @override
+  Future<List<AppNotification>> readAll() async =>
+      List<AppNotification>.of(_items);
+
+  @override
+  Future<void> writeAll(List<AppNotification> notifications) async {
+    _items = List<AppNotification>.of(notifications);
+  }
+
+  @override
+  Future<void> markAsRead(String id) async {
+    _items = <AppNotification>[
+      for (final item in _items)
+        item.id == id ? item.copyWith(isRead: true) : item,
+    ];
+  }
+
+  @override
+  Future<void> clear() async {
+    _items = <AppNotification>[];
+  }
 }

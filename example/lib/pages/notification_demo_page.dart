@@ -14,6 +14,7 @@ class NotificationDemoPage extends StatefulWidget {
     super.key,
     required this.service,
     required this.repository,
+    this.mockRemote,
   });
 
   /// Local notification service under test.
@@ -21,6 +22,11 @@ class NotificationDemoPage extends StatefulWidget {
 
   /// Repository used for the unread count.
   final NotificationRepository repository;
+
+  /// Live mock remote that the fail-on-demand toggle flips.
+  ///
+  /// The demo passes the same instance that the repository was built with.
+  final MockNotificationRemoteDataSource? mockRemote;
 
   @override
   State<NotificationDemoPage> createState() => _NotificationDemoPageState();
@@ -221,6 +227,7 @@ class _NotificationDemoPageState extends State<NotificationDemoPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final mockRemote = widget.mockRemote;
     final pharmacist = DemoNotificationCatalog.specs.where(
       (DemoNotificationSpec spec) => spec.audience == DemoAudience.pharmacist,
     );
@@ -253,6 +260,21 @@ class _NotificationDemoPageState extends State<NotificationDemoPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               _buildPermissionCard(theme),
+              if (mockRemote != null) ...<Widget>[
+                const SizedBox(height: 12),
+                SwitchListTile(
+                  key: const Key('fail-remote-toggle'),
+                  value: mockRemote.failOnDemand,
+                  onChanged: (bool value) {
+                    setState(() => mockRemote.failOnDemand = value);
+                  },
+                  title: const Text('Fail remote fetch (demo only)'),
+                  subtitle: const Text(
+                    'Forces the inbox fetch to throw so the cached offline '
+                    'state can be checked.',
+                  ),
+                ),
+              ],
               const SizedBox(height: 20),
               Text(
                 '13 pharmacy notification types',

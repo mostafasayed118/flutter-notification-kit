@@ -20,6 +20,12 @@ class MockNotificationRemoteDataSource implements NotificationRemoteDataSource {
   /// Artificial network delay.
   final Duration delay;
 
+  /// When true, every call to [fetchNotifications] throws.
+  ///
+  /// Defaults to false. The example demo page flips this flag to check the
+  /// repository cache fallback and the inbox offline line.
+  bool failOnDemand = false;
+
   final List<AppNotification> _notifications;
   int _remainingFailures;
 
@@ -27,6 +33,9 @@ class MockNotificationRemoteDataSource implements NotificationRemoteDataSource {
   Future<List<AppNotification>> fetchNotifications() async {
     if (delay > Duration.zero) {
       await Future<void>.delayed(delay);
+    }
+    if (failOnDemand) {
+      throw const NotificationFetchException('Mock failure requested.');
     }
     if (_remainingFailures > 0) {
       _remainingFailures--;

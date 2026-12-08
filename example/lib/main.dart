@@ -22,8 +22,9 @@ Future<void> main() async {
       ),
   ];
 
+  final mockRemote = MockNotificationRemoteDataSource(notifications: seed);
   final repository = NotificationRepositoryImpl(
-    remote: MockNotificationRemoteDataSource(notifications: seed),
+    remote: mockRemote,
     local: HiveNotificationLocalDataSource(box: notificationsBox),
   );
 
@@ -40,6 +41,7 @@ Future<void> main() async {
         config: DemoNotificationCatalog.config,
       ),
       repository: repository,
+      mockRemote: mockRemote,
     ),
   );
 }
