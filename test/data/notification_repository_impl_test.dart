@@ -45,7 +45,8 @@ void main() {
 
       final result = await repository.getNotifications();
 
-      expect(result, remoteItems);
+      expect(result.notifications, remoteItems);
+      expect(result.isStale, isFalse);
       verify(() => local.writeAll(remoteItems)).called(1);
     });
 
@@ -66,8 +67,10 @@ void main() {
 
       final result = await repository.getNotifications();
 
-      expect(result.firstWhere((item) => item.id == '1').isRead, isFalse);
-      expect(result.firstWhere((item) => item.id == '2').isRead, isTrue);
+      final items = result.notifications;
+      expect(items.firstWhere((item) => item.id == '1').isRead, isFalse);
+      expect(items.firstWhere((item) => item.id == '2').isRead, isTrue);
+      expect(result.isStale, isFalse);
     });
 
     test('falls back to the cache when the remote source fails', () async {
@@ -81,7 +84,8 @@ void main() {
 
       final result = await repository.getNotifications();
 
-      expect(result, cached);
+      expect(result.notifications, cached);
+      expect(result.isStale, isTrue);
       expect(logger.warnings, hasLength(1));
     });
 
@@ -107,7 +111,8 @@ void main() {
 
       final result = await repository.getNotifications();
 
-      expect(result, remoteItems);
+      expect(result.notifications, remoteItems);
+      expect(result.isStale, isFalse);
       expect(logger.warnings, hasLength(1));
     });
   });

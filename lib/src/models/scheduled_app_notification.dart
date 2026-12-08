@@ -12,6 +12,7 @@ class ScheduledAppNotification extends Equatable {
     required this.notification,
     required this.scheduledAt,
     this.repeat = NotificationRepeat.none,
+    this.badgeNumber,
   });
 
   /// Notification content and identity.
@@ -23,6 +24,14 @@ class ScheduledAppNotification extends Equatable {
   /// Repeat rule applied to [scheduledAt].
   final NotificationRepeat repeat;
 
+  /// Optional iOS app icon badge number applied when the notification fires.
+  final int? badgeNumber;
+
   @override
-  List<Object?> get props => <Object?>[notification, scheduledAt, repeat];
+  List<Object?> get props => <Object?>[
+    notification,
+    scheduledAt,
+    repeat,
+    badgeNumber,
+  ];
 }

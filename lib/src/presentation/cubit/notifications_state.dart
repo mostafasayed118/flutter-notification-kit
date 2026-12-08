@@ -34,6 +34,7 @@ final class NotificationsLoaded extends NotificationsState {
   const NotificationsLoaded({
     required this.notifications,
     required this.unreadCount,
+    this.isStale = false,
   });
 
   /// Current notification list.
@@ -42,8 +43,11 @@ final class NotificationsLoaded extends NotificationsState {
   /// Number of unread notifications in [notifications].
   final int unreadCount;
 
+  /// Whether [notifications] came from the cache after a remote failure.
+  final bool isStale;
+
   @override
-  List<Object?> get props => <Object?>[notifications, unreadCount];
+  List<Object?> get props => <Object?>[notifications, unreadCount, isStale];
 }
 
 /// Loading notifications failed.

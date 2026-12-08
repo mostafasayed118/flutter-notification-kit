@@ -4,16 +4,26 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_notification_kit/flutter_notification_kit.dart';
 
+import 'demo_notification_catalog.dart';
+import 'pages/inbox_page.dart';
 import 'pages/notification_demo_page.dart';
 import 'pages/notification_link_page.dart';
+import 'pages/unknown_route_page.dart';
 
 /// Example application that drives the notification kit on a device.
 class NotificationKitDemoApp extends StatefulWidget {
   /// Creates the demo application.
-  const NotificationKitDemoApp({super.key, required this.notificationService});
+  const NotificationKitDemoApp({
+    super.key,
+    required this.notificationService,
+    required this.repository,
+  });
 
   /// Service used by the demo screen. The caller owns its lifecycle.
   final LocalNotificationService notificationService;
+
+  /// Repository used by the demo screen and the inbox.
+  final NotificationRepository repository;
 
   @override
   State<NotificationKitDemoApp> createState() => _NotificationKitDemoAppState();
@@ -23,11 +33,17 @@ class _NotificationKitDemoAppState extends State<NotificationKitDemoApp> {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   final GlobalKey<ScaffoldMessengerState> _messengerKey =
       GlobalKey<ScaffoldMessengerState>();
+  late final NotificationsCubit _cubit;
   StreamSubscription<NotificationLink>? _linkSubscription;
+  NotificationLink? _activeLink;
 
   @override
   void initState() {
     super.initState();
+    _cubit = NotificationsCubit(
+      getNotifications: GetNotifications(widget.repository),
+      markAsRead: MarkAsRead(widget.repository),
+    );
     _linkSubscription = widget.notificationService.links.listen(_openLink);
     unawaited(_bootstrap());
   }
@@ -58,17 +74,23 @@ class _NotificationKitDemoAppState extends State<NotificationKitDemoApp> {
       return;
     }
     final navigator = _navigatorKey.currentState;
-    if (navigator == null) {
+    if (navigator == null || _activeLink == link) {
       return;
     }
-    unawaited(
-      navigator.pushNamed(NotificationLinkPage.routeName, arguments: link),
-    );
+    _activeLink = link;
+    try {
+      await navigator.pushNamed(link.route, arguments: link);
+    } finally {
+      if (_activeLink == link) {
+        _activeLink = null;
+      }
+    }
   }
 
   @override
   void dispose() {
     unawaited(_linkSubscription?.cancel());
+    unawaited(_cubit.close());
     super.dispose();
   }
 
@@ -86,19 +108,38 @@ class _NotificationKitDemoAppState extends State<NotificationKitDemoApp> {
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF0F766E)),
         useMaterial3: true,
       ),
-      home: NotificationDemoPage(service: widget.notificationService),
+      home: NotificationDemoPage(
+        service: widget.notificationService,
+        repository: widget.repository,
+      ),
       onGenerateRoute: (RouteSettings settings) {
-        if (settings.name == NotificationLinkPage.routeName) {
-          final arguments = settings.arguments;
-          if (arguments is NotificationLink) {
-            return MaterialPageRoute<void>(
-              settings: settings,
-              builder: (BuildContext context) =>
-                  NotificationLinkPage(link: arguments),
-            );
-          }
+        if (settings.name == InboxPage.routeName) {
+          return MaterialPageRoute<void>(
+            settings: settings,
+            builder: (BuildContext context) => InboxPage(
+              cubit: _cubit,
+              service: widget.notificationService,
+              onOpenLink: _openLink,
+            ),
+          );
+        }
+        final arguments = settings.arguments;
+        if (arguments is NotificationLink &&
+            DemoNotificationCatalog.routes.contains(settings.name)) {
+          return MaterialPageRoute<void>(
+            settings: settings,
+            builder: (BuildContext context) =>
+                NotificationLinkPage(link: arguments),
+          );
         }
         return null;
+      },
+      onUnknownRoute: (RouteSettings settings) {
+        return MaterialPageRoute<void>(
+          settings: settings,
+          builder: (BuildContext context) =>
+              UnknownRoutePage(routeName: settings.name),
+        );
       },
     );
   }

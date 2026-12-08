@@ -9,6 +9,7 @@ void main() {
     List<NotificationChannelConfig> channels =
         const <NotificationChannelConfig>[orders, promos],
     String defaultChannelId = 'orders',
+    String timeZoneName = 'Africa/Cairo',
     Map<String, String> channelByType = const <String, String>{
       'promotion': 'promos',
     },
@@ -17,7 +18,7 @@ void main() {
       androidIcon: 'ic_notification',
       channels: channels,
       defaultChannelId: defaultChannelId,
-      timeZoneName: 'Africa/Cairo',
+      timeZoneName: timeZoneName,
       channelByType: channelByType,
       knownTypes: const <String>{'promotion', 'order_confirmed'},
     );
@@ -25,6 +26,25 @@ void main() {
 
   test('finds the default channel', () {
     expect(buildConfig().defaultChannel, orders);
+  });
+
+  test('rejects a time zone with an unknown IANA region', () {
+    final config = buildConfig(timeZoneName: 'Mars/Olympus');
+
+    expect(
+      config.validate,
+      throwsA(
+        isA<StateError>().having(
+          (StateError error) => error.message,
+          'message',
+          allOf(contains('Mars/Olympus'), contains('IANA')),
+        ),
+      ),
+    );
+  });
+
+  test('accepts a valid IANA time zone', () {
+    expect(buildConfig(timeZoneName: 'Etc/UTC').validate, returnsNormally);
   });
 
   test('maps a known type to its channel', () {

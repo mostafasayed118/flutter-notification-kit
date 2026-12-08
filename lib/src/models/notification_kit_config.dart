@@ -70,6 +70,12 @@ class NotificationKitConfig extends Equatable {
     if (timeZoneName.trim().isEmpty) {
       throw StateError('timeZoneName is required.');
     }
+    if (!_isIanaTimeZoneName(timeZoneName)) {
+      throw StateError(
+        'timeZoneName must be an IANA name such as Africa/Cairo: '
+        '$timeZoneName',
+      );
+    }
     if (channels.isEmpty) {
       throw StateError('At least one notification channel is required.');
     }
@@ -110,4 +116,88 @@ class NotificationKitConfig extends Equatable {
     channelByType,
     knownTypes,
   ];
+
+  static const Set<String> _ianaRegions = <String>{
+    'Africa',
+    'America',
+    'Antarctica',
+    'Arctic',
+    'Asia',
+    'Atlantic',
+    'Australia',
+    'Brazil',
+    'Canada',
+    'Chile',
+    'Etc',
+    'Europe',
+    'Indian',
+    'Mexico',
+    'Pacific',
+    'US',
+  };
+
+  static const Set<String> _ianaAliases = <String>{
+    'CET',
+    'CST6CDT',
+    'Cuba',
+    'EET',
+    'EST',
+    'EST5EDT',
+    'Egypt',
+    'Eire',
+    'GB',
+    'GB-Eire',
+    'GMT',
+    'GMT+0',
+    'GMT-0',
+    'GMT0',
+    'Greenwich',
+    'HST',
+    'Hongkong',
+    'Iceland',
+    'Iran',
+    'Israel',
+    'Jamaica',
+    'Japan',
+    'Kwajalein',
+    'Libya',
+    'MET',
+    'MST',
+    'MST7MDT',
+    'NZ',
+    'NZ-CHAT',
+    'Navajo',
+    'PRC',
+    'PST8PDT',
+    'Poland',
+    'Portugal',
+    'ROC',
+    'ROK',
+    'Singapore',
+    'Turkey',
+    'UCT',
+    'UTC',
+    'Universal',
+    'W-SU',
+    'WET',
+    'Zulu',
+  };
+
+  /// Rejects names whose region is not part of the IANA database.
+  ///
+  /// The membership of the city itself is checked by the timezone database
+  /// during initialization, which catches names such as Africa/Nowhere.
+  static bool _isIanaTimeZoneName(String name) {
+    final zone = name.trim();
+    if (_ianaAliases.contains(zone)) {
+      return true;
+    }
+    final parts = zone.split('/');
+    if (parts.length < 2 || !_ianaRegions.contains(parts.first)) {
+      return false;
+    }
+    return parts
+        .skip(1)
+        .every((String part) => part.isNotEmpty && !part.contains(' '));
+  }
 }

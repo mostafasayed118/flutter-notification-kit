@@ -16,11 +16,14 @@ void main() {
 
   test('GetNotifications delegates to the repository', () async {
     final items = <AppNotification>[buildNotification(id: '1')];
-    when(() => repository.getNotifications()).thenAnswer((_) async => items);
+    final fetchResult = NotificationFetchResult(notifications: items);
+    when(
+      () => repository.getNotifications(),
+    ).thenAnswer((_) async => fetchResult);
 
     final result = await GetNotifications(repository)();
 
-    expect(result, items);
+    expect(result, fetchResult);
     verify(() => repository.getNotifications()).called(1);
   });
 
