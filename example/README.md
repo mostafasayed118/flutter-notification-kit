@@ -125,8 +125,12 @@ Xcode and was not run here.
   is backgrounded or killed. Test on the target devices and tell users how to
   exempt the app from battery optimization when the app depends on reminders.
 - The iOS app icon badge is driven by `badgeNumber`, which this example sends.
-  Android launcher badges are controlled by the launcher and are not tested
-  here. Do not promise identical badge behavior across devices.
+  The kit sends no numeric Android badge. On Android, the launcher shows its own
+  badge driven by the active notifications and the channel `showBadge` flag. On
+  the tested device (Infinix X6882), one posted notification showed badge `1`
+  while the repository unread count was `0`: observed behavior on that device,
+  not a kit defect, and not an unread badge. The in-app unread count still comes
+  from the repository.
 
 ## Tests
 

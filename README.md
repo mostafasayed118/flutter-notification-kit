@@ -286,10 +286,18 @@ final unread = await repository.getUnreadCount();
 await service.show(notification, badgeNumber: unread);
 ```
 
-`getUnreadCount` counts unread cached notifications. On Android the launcher
-badge is controlled by the launcher and by the channel `showBadge` flag; the
-kit does not set a numeric launcher badge. The iOS badge is the only numeric
-badge the package sends.
+`getUnreadCount` counts unread cached notifications. The in-app unread badge
+comes from that count.
+
+The kit sends a numeric badge only through the iOS `badgeNumber`. On Android,
+launchers show their own badge driven by the active notifications and the
+channel `showBadge` flag; the kit sets no numeric Android badge.
+
+On the tested device (Infinix X6882), one posted notification showed badge `1`
+on the launcher while the repository unread count was `0`. That is observed
+behavior on that device, not a kit defect, and it is not a general rule that
+the launcher badge equals the unread count. The Android launcher badge is not
+an unread badge, so the app must not read it as one.
 
 ### Sign out
 
@@ -395,7 +403,7 @@ The example app shows the full setup for four chimes.
 | Android 13 permission | Runtime `POST_NOTIFICATIONS` request with an explanation before the system dialog. |
 | Android 14 exact alarms | Declare `SCHEDULE_EXACT_ALARM` and check `canScheduleExactNotifications()` before exact scheduling. |
 | iOS badge | `show(..., badgeNumber: n)` and `ScheduledAppNotification.badgeNumber` update the icon badge. |
-| Android launcher badge | Controlled by the launcher and OEM. The package does not promise or test launcher badge behavior. |
+| Android launcher badge | The kit sends no numeric Android badge. The launcher shows its own badge driven by active notifications and the channel `showBadge` flag. On the tested Infinix X6882, badge `1` appeared while the repository unread count was `0`, so it is not an unread badge. |
 | Notification id collisions | The platform id is a 31 bit FNV-1a hash, so two different backend ids can map to the same platform id. A collision makes one notification replace the other. Show two records with different ids to keep both. |
 | DST transitions | Wall clock times are resolved in the configured IANA zone. A local time that does not exist or occurs twice when DST changes is normalized by the timezone database; verify reminders that land in that window. |
 | Service lifetime | The application owns one service instance. Call `dispose()` at shutdown; it closes the links stream and the service cannot be reused. |

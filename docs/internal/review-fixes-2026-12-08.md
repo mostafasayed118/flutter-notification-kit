@@ -3,8 +3,14 @@
 Branch: `feat/review-fixes-2026-12-08`
 Base: `master` at `512f9c8`
 Code commit: `d82cb91e6392615250224d67676b8945962d2e3a`
+CI-verified head: `c5d9c26cca5f5c42e8ab8d6988a61a58dbf0d9c2`
 Draft PR: https://github.com/mostafasayed118/flutter-notification-kit/pull/6
-Status: open draft, not merged. `master` was not changed.
+Status: open draft, not merged. `master` was not changed. CI run #12 is green
+on `c5d9c26`. Merge is not approved by this report; the owner decides.
+
+CI verdict: PASS on run #12 at `c5d9c26`. Package gates, Example gates, and
+Example Android build all succeeded. See the CI runs section for the job
+durations. This report does not approve the merge.
 
 ## Diagnostic verdict
 
@@ -77,7 +83,8 @@ press counter to its own ids.
 Changes:
 
 - `ScheduledAppNotification` has an optional `badgeNumber`, included in
-  `props`, and `schedule()` forwards it to the notification details.
+  `props`, and `schedule()` forwards it to the iOS and macOS
+  `DarwinNotificationDetails`. The Android details have no badge number field.
 - The demo reads `repository.getUnreadCount()` for Show and Schedule instead of
   using a press counter. Cancel all resets the displayed count to zero.
 - The service interface documents the badge behavior.
@@ -89,12 +96,35 @@ flutter test test/models/scheduled_app_notification_test.dart test/core/local_no
 00:03 +39: All tests passed!
 ```
 
-Docs: `README.md` explains that the iOS badge should use the repository unread
-count, that the iOS badge is the only numeric badge the package sends, and that
-the Android launcher badge is controlled by the launcher and the channel
-`showBadge` flag. The limits table also lists the iOS badge support.
+Badge forwarding evidence:
 
-iOS badge: NOT RUN on this pass, because there is no iOS device or macOS host.
+- `test/core/local_notification_service_test.dart:401` has the test
+  `forwards the badge number on iOS`. The assertion at line 418 is
+  `expect(details['badgeNumber'], 7);`. The `details` map is the
+  `platformSpecifics` argument of the `zonedSchedule` call with the iOS plugin
+  selected, so the expected value `7` is asserted on the iOS payload. This is
+  not a generic passthrough check.
+- `test/core/local_notification_service_test.dart:356` has
+  `sends Darwin details, badge and sound on iOS`, with the same assertion at
+  line 375 against the iOS `show` payload.
+- Fresh run: `flutter test test/core/local_notification_service_test.dart`
+  returned `00:00 +35: All tests passed!`
+
+Phase 2 device status: forwarded in code (unit tested), not device-verified.
+`badgeNumber` is an iOS-only Darwin field with no visible effect on Android, so
+the Android device run cannot verify it. Device verification of `badgeNumber`
+requires an iPhone, which is a known gap. The Android run does not verify it.
+
+Docs: `README.md` and `example/README.md` state the badge facts:
+
+1. The kit sends a numeric badge only through the iOS `badgeNumber`.
+2. On Android, the launcher shows its own badge driven by the active
+   notifications and the channel `showBadge` flag.
+3. On the tested device (Infinix X6882), one posted notification showed badge
+   `1` while the repository unread count was `0`. That is observed behavior on
+   that device, not a kit defect, and the launcher badge is not an unread badge.
+
+The in-app unread badge comes from the repository unread count.
 
 ## Phase 3: example inbox
 
@@ -147,6 +177,7 @@ flutter test test/data/notification_repository_impl_test.dart test/presentation/
 
 The inbox offline line is covered by
 `example/test/inbox_page_test.dart: shows the offline line when the data came from the cache`.
+The device check for this line is not done. See the required follow-up section.
 
 Docs: `README.md` describes the stale flag and the sign out sequence:
 
@@ -213,8 +244,8 @@ repeat run: lines_hit=427, lines_found=471, coverage=90.66%
 ```
 
 The package coverage floor is 80 percent. Both runs passed all 116 tests. The
-one line difference is nondeterministic coverage collection in the suite, and
-both values clear the floor.
+one-line difference is between two runs of the same code; the cause was not
+investigated, and both values clear the floor.
 
 ### Full suite field
 
@@ -225,21 +256,163 @@ package: 116 passed, 90.87 percent (repeat 90.66 percent)
 example: 31 passed
 ```
 
-No code changed after these runs. The only later commits are docs updates to
-this report.
+No code changed after these runs. The later commits are docs updates to this
+report, confirmed from the diff below.
+
+## CI runs
+
+The workflow is `.github/workflows/ci.yml`. It runs three jobs on every push:
+Package gates, Example gates, and Example Android build. The concurrency group
+is `ci-${{ github.ref }}` with `cancel-in-progress: true` at lines 12 to 14, so
+a new push cancels the previous run on the same branch. A cancelled run is not
+a failure.
+
+| Run | Head | Status | Result | Window (UTC) | URL |
+| --- | --- | --- | --- | --- | --- |
+| #10 | `d82cb91` | completed | cancelled by concurrency | 14:33:01 to 14:36:28 | https://github.com/mostafasayed118/flutter-notification-kit/actions/runs/48082727643 |
+| #11 | `2ce8214` | completed | cancelled by concurrency | 14:36:12 to 14:39:11 | https://github.com/mostafasayed118/flutter-notification-kit/actions/runs/48083363461 |
+| #12 | `c5d9c26` | completed | success | 14:38:54 to 14:43:51 | https://github.com/mostafasayed118/flutter-notification-kit/actions/runs/48083901253 |
+
+Run #12 jobs:
+
+| Job | Result | Duration | Window (UTC) |
+| --- | --- | --- | --- |
+| Package gates | success | 61s (1m 1s) | 14:39:13 to 14:40:14 |
+| Example gates | success | 47s | 14:39:13 to 14:40:00 |
+| Example Android build | success | 278s (4m 38s) | 14:39:13 to 14:43:51 |
+
+Run #12 total: 4m 57s. The warnings observed in the checked job logs are the
+Node.js 20 deprecation warnings for `actions/checkout@v4`. They are warnings,
+not failures. The run result is success.
+
+CI verdict: PASS on run #12 at `c5d9c26`. The report correction commit is
+docs-only and starts a separate run on the new head. Confirm that run before
+merge.
+
+## Docs-only commits after the code commit
+
+The full suite was run on `d82cb91`. The two later commits were checked from
+the diff, not from the messages:
+
+```text
+git show --stat --oneline 2ce8214
+2ce8214 docs: add review fixes run report
+ docs/internal/review-fixes-2026-12-08.md | 268 +++++++++++++++++++++++++++++++
+ 1 file changed, 268 insertions(+)
+
+git show --stat --oneline c5d9c26
+c5d9c26 docs: record coverage repeat in review report
+ docs/internal/review-fixes-2026-12-08.md | 14 ++++++++------
+ 1 file changed, 8 insertions(+), 6 deletions(-)
+```
+
+Both commits touch only `docs/internal/review-fixes-2026-12-08.md`. Zero
+non-docs files changed. The code commit `d82cb91` remains the last code change.
+
+## Badge behavior and code search
+
+Command and scope:
+
+```text
+rg -n -i "badge|groupkey|setasgroupsummary|showbadge" lib example\lib
+```
+
+Output, 32 lines:
+
+```text
+example\lib\main.dart:30:  // Prime the cache so the demo badge starts from the seeded unread count.
+lib\src\models\scheduled_app_notification.dart:15:    this.badgeNumber,
+lib\src\models\scheduled_app_notification.dart:27:  /// Optional iOS app icon badge number applied when the notification fires.
+lib\src\models\scheduled_app_notification.dart:28:  final int? badgeNumber;
+lib\src\models\scheduled_app_notification.dart:35:    badgeNumber,
+example\lib\pages\notification_demo_page.dart:55:  Future<int> _readBadgeNumber() async {
+example\lib\pages\notification_demo_page.dart:122:    final badgeNumber = await _readBadgeNumber();
+example\lib\pages\notification_demo_page.dart:127:        badgeNumber: badgeNumber,
+example\lib\pages\notification_demo_page.dart:142:      final badgeNumber = await _readBadgeNumber();
+example\lib\pages\notification_demo_page.dart:162:          badgeNumber: badgeNumber,
+example\lib\pages\notification_demo_page.dart:268:                'Unread notifications used for the iOS badge: $_unreadCount',
+example\lib\pages\notification_demo_page.dart:301:                'Android launcher badges depend on the device launcher. Only '
+example\lib\pages\notification_demo_page.dart:302:                'the iOS badge number is sent by the example.',
+lib\src\models\notification_channel_config.dart:17:    this.showBadge = true,
+lib\src\models\notification_channel_config.dart:43:  /// Whether the notification may update the app badge.
+lib\src\models\notification_channel_config.dart:44:  final bool showBadge;
+lib\src\models\notification_channel_config.dart:55:    showBadge,
+lib\src\core\local_notification_service.dart:43:  /// [badgeNumber] updates the iOS app icon badge when provided.
+lib\src\core\local_notification_service.dart:44:  Future<void> show(AppNotification notification, {int? badgeNumber});
+lib\src\core\local_notification_service.dart:48:  /// [ScheduledAppNotification.badgeNumber] updates the iOS app icon badge
+lib\src\core\local_notification_service.dart:140:        requestBadgePermission: false,
+lib\src\core\local_notification_service.dart:145:        requestBadgePermission: false,
+lib\src\core\local_notification_service.dart:165:  Future<void> show(AppNotification notification, {int? badgeNumber}) async {
+lib\src\core\local_notification_service.dart:172:      notificationDetails: _detailsFor(channel, badgeNumber: badgeNumber),
+lib\src\core\local_notification_service.dart:208:          badgeNumber: scheduled.badgeNumber,
+lib\src\core\local_notification_service.dart:322:          showBadge: channel.showBadge,
+lib\src\core\local_notification_service.dart:330:    int? badgeNumber,
+lib\src\core\local_notification_service.dart:345:        channelShowBadge: channel.showBadge,
+lib\src\core\local_notification_service.dart:349:        presentBadge: channel.showBadge,
+lib\src\core\local_notification_service.dart:352:        badgeNumber: badgeNumber,
+lib\src\core\local_notification_service.dart:356:        presentBadge: channel.showBadge,
+lib\src\core\local_notification_service.dart:359:        badgeNumber: badgeNumber,
+```
+
+What the output shows:
+
+- No `groupKey` and no `setAsGroupSummary` match in `lib/` or `example/lib/`.
+  The kit does not set a group key and does not post a summary notification.
+- `badgeNumber` appears in `lib/src/models/scheduled_app_notification.dart:15,
+  28,35` and in `lib/src/core/local_notification_service.dart:43,44,48,165,
+  172,208,330,352,359`. The only payload assignment is in
+  `DarwinNotificationDetails` at lines 352 (iOS) and 359 (macOS). The Android
+  `AndroidNotificationDetails` at lines 334 to 346 has `channelShowBadge` at
+  line 345 and no numeric badge field.
+- `showBadge` is the channel flag in
+  `lib/src/models/notification_channel_config.dart:17,44,55`, used in channel
+  creation at `lib/src/core/local_notification_service.dart:322`, as
+  `channelShowBadge` at line 345, and as `presentBadge` at lines 349 and 356.
+- No persistent or ongoing notification. The second command
+  `rg -n -i "ongoing|persistent|setongoing|summary|setasgroupsummary|groupkey" lib example\lib`
+  returned no matches (exit 1).
+
+Dumpsys note: `notif.txt` at 2026-12-08T14:26:25Z contains one
+`NotificationRecord` with `id=2147483647 tag=ranker_group` and
+`groupKey=ranker_group` for the package. Its flags are `0x710`, which include
+`FLAG_GROUP_SUMMARY` (0x200) and `FLAG_AUTOGROUP_SUMMARY` (0x400). This is
+Android's notification ranker summary, not a kit notification. The kit code has
+no group key or summary call, and the kit records in the same capture are
+`id=1325152653 tag=null` on `account_updates` and `id=903697187 tag=null` on
+`order_updates`. The system summary is platform behavior that groups the kit
+notifications for ranking.
+
+Badge wording sweep:
+
+- `rg -n -i "device[- ]verified|verified on (a )?device|verified on the (tested )?device|badgeNumber[^\n]*(device|verified)|(device|verified)[^\n]*badgeNumber" README.md example\README.md docs lib example\lib test example\test`
+  returned only the negative disclaimers in this report (`not device-verified`)
+  and no positive claim that `badgeNumber` was verified on a device. The earlier
+  `docs/internal/final-report.md` and `docs/internal/phase-2-report.md` are
+  historical reports from passes without a device; they say the Android
+  launcher badge was not tested in those passes and do not claim device
+  verification.
+- `git log -i --grep=badgeNumber --grep=verified --grep=device master..feat/review-fixes-2026-12-08`
+  returned no commits, so no branch commit message claims device verification.
+- There is no `CHANGELOG.md`.
 
 ## Device verification, Infinix X6882
 
+Device: Infinix X6882, serial `13372704AR007777`, Android 14, 1080x2460.
+Package: `com.mostafasayed.notification_kit_example`.
+The timestamps below are UTC file times of the saved captures on the run
+machine. The captures are not committed. The ids, `when` values, package, and
+timestamps are recorded here so the observations can be audited from this
+report.
+
 | Check | Result | Evidence |
 | --- | --- | --- |
-| Double Show gives two records and ids | PASS | Two taps on `Show Account activated now` produced `NotificationRecord` ids `1325152653` and `1274819796` on `account_updates`, with the same title and body. These are the stable ids for `demo-account_status-1` and `demo-account_status-2` under the package `stableNotificationId` rule. |
-| Per-item cancel leaves the other two | PASS | Added `Order confirmed` as `903697187` on `order_updates`, then tapped `Cancel Account activated`. `1274819796` disappeared; `1325152653` and `903697187` remained, so 2 of 3 stayed. |
-| Inbox shows 13 and read updates the count | PASS | Fresh state showed `Unread notifications used for the iOS badge: 13` and the inbox showed `13 unread`. Tapping the first item opened the link page with route `/account/status` and argument `status: active`. Back returned to `12 unread`. |
-| Launcher badge and cancel all | CONTRACT RESULT | With repository unread `0`, showing one notification put a numeric badge `1` on the `Notification Kit Demo` icon. Cancel all removed every kit `NotificationRecord` and the badge. The badge reflected the one active notification while the unread count was `0`. The kit sends only the iOS badge; the Android launcher badge is launcher controlled, as the README states. |
-| Schedule fires and same-id schedule replaces shown | PASS | Showed `Account activated` as `demo-account_status-3` (`1291597415`, `when=1796740073269`), then scheduled the same type. After 10 seconds the record was still one `1291597415` entry with `when=1796740091025`, and there was no second record. The changed `when` and the single record show the scheduled notification fired onto the existing id. |
-| Cancel all | PASS | No `NotificationRecord` for the package remained after tapping cancel all, and the demo unread count was `0`. |
-| Channel badge flag | PASS | `dumpsys notification` showed `mId='account_updates'` with `mShowBadge=true`. |
-| iOS badge | NOT RUN | No iOS device or macOS host. Not verifiable on Android. |
+| Double Show and per-item cancel | PASS | The session output recorded two Show taps on `Account activated now` with ids `1325152653` and `1274819796`, then `Order confirmed` added `903697187`, then `Cancel Account activated` left `1325152653` and `903697187`, 2 of 3. `notif.txt` at 14:26:25Z shows `1325152653` (`account_updates`, `tag=null`, `when=1796739962008`) and `903697187` (`order_updates`, `tag=null`, `when=1796739979723`); `1274819796` is absent. The pre-cancel capture that showed `1274819796` was not saved, so the existence of that id before the cancel rests on the session observation, not on a saved capture. |
+| Inbox shows 13 and read updates the count | PASS | `inbox.xml` at 14:27:01Z shows `13 unread`. `link.xml` at 14:27:16Z shows `Notification link`, `/account/status`, and `status: active`. `inbox2.xml` at 14:27:20Z shows `12 unread` after returning. |
+| Launcher badge and cancel all | CONTRACT RESULT | `final.txt` at 14:29:46Z shows `Unread notifications used for the iOS badge: 0` and `All notifications cancelled.` One notification was then posted. `home.png` at 14:32:01Z shows badge `1` on the `Notification Kit Demo` launcher icon while the repository unread count was `0`. `home2.png` at 14:32:22Z shows the badge gone, and `final2.txt` at 14:32:22Z shows no kit `NotificationRecord`. The badge tracked the active notification, not the repository unread count. This is observed launcher behavior on this device, not a kit defect and not a general rule that the launcher badge equals unread. |
+| Schedule and same-id replacement | PASS | `before.txt` at 14:27:56Z shows one `1291597415` record on `account_updates` with `when=1796740073269`. `mid.txt` at 14:28:05Z still shows `when=1796740073269`. `after.txt` at 14:28:19Z shows the same single `1291597415` record with `when=1796740091025`, and no second `1291597415` record. The changed `when` and the single record show the schedule re-scheduled onto the same id; firing and display were not directly observed. Evidence that would upgrade the claim: a device log or a screenshot at fire time showing the scheduled notification posted. |
+| Channel badge flag | PASS | `notif.txt` at 14:26:25Z, line 6436, shows `mId='account_updates'` with `mShowBadge=true`. The `order_updates` channel at line 80 also shows `mShowBadge=true`. |
+| Cancel all | PASS | `cleared.txt` at 14:28:34Z has no kit `NotificationRecord`. `final2.txt` at 14:32:22Z also has no kit `NotificationRecord`. `final.txt` at 14:29:46Z shows `All notifications cancelled.` and unread `0`. |
+| iOS badge | NOT RUN | No iOS device or macOS host. Phase 2 is forwarded in code (unit tested), not device-verified. Not verifiable on Android. |
 
 The platform id mapping used in the table was computed with the package rule:
 
@@ -250,21 +423,68 @@ demo-account_status-3 -> 1291597415
 demo-order_confirmed-1 -> 903697187
 ```
 
+## Required follow-up: stale cache on a device
+
+The inbox offline line is covered by the widget test
+`example/test/inbox_page_test.dart: shows the offline line when the data came from the cache`
+only. The device run did not force a remote failure, because the example uses a
+mock remote that cannot fail on demand and has no debug toggle for it.
+
+- Owner: mostafasayed118 (repo owner and owner of the example inbox).
+- What is needed: a debug-only toggle that makes
+  `MockNotificationRemoteDataSource.fetchNotifications` throw while the Hive
+  cache still has the 13 seeded rows.
+- Acceptance criterion: with the toggle on, the fetch fails, the cached list
+  still renders, and `uiautomator dump` contains
+  `Showing cached notifications. You are offline.`; with the toggle off, the
+  line is absent and the fetch succeeds.
+- Reproduction command once the toggle exists:
+
+```text
+adb -s 13372704AR007777 shell monkey -p com.mostafasayed.notification_kit_example -c android.intent.category.LAUNCHER 1
+# enable the fail-remote debug toggle in the demo page, then open Inbox
+adb -s 13372704AR007777 exec-out uiautomator dump /dev/tty
+```
+
+  Expected output: the dump contains the offline line and the cached rows.
+  This command is not runnable today because the toggle does not exist.
+- Blocking status: BLOCKED until the owner decides whether this unverified
+  deliverable blocks the merge or is explicitly deferred. The merge must not
+  proceed until the owner decides. No target date is set.
+- PR body: listed as a known unverified deliverable.
+
 ## Known gaps
 
 - iOS badge and any iOS build: NOT RUN. There is no macOS host or iOS device.
-- Android launcher numeric badge: not sent by the kit. The launcher showed `1`
-  while the repository unread count was `0`, so the launcher badge cannot be
-  used as an unread badge. The README already states this boundary.
-- Stale cache offline line on a device: covered by the inbox widget test only.
-  The example uses a mock remote that does not fail on demand, so the device run
-  did not force a remote failure.
+  Phase 2 `badgeNumber` is forwarded in code (unit tested), not
+  device-verified.
+- Android launcher numeric badge as an unread indicator: not provided by the
+  kit. On the tested Infinix X6882, badge `1` appeared with unread `0`; this is
+  platform behavior described in the badge section. The launcher badge is not
+  an unread badge.
+- Schedule firing and display: not directly observed. The saved captures show
+  same-id replacement with one record and a changed `when`. A device log or a
+  fire-time screenshot would upgrade the claim.
+- The pre-cancel dumpsys capture for `1274819796` was not saved. The
+  post-cancel capture at 14:26:25Z is saved and shows the two remaining ids.
+  The per-item cancel verdict rests on the session observation plus that
+  capture.
 - Notification id collisions: documented in the README, not forced on a device.
   Finding a real FNV collision is out of scope for this pass.
 - DST normalization: documented in the README, not exercised with a changing
   device time zone.
 - Service lifetime `dispose()`: documented, not device exercised.
 - Empty title backend contract: documented, not device exercised.
-- Exact alarm refusal: not re-run in this pass. The schedule check ran with exact
-  alarms allowed and fired. The earlier device report covers the refusal path.
+- Exact alarm refusal: not re-run in this pass. The schedule check ran with
+  exact alarms allowed and the same-id replacement was observed. The earlier
+  device report covers the refusal path.
 - Release APK and store packaging: not built. This run used a debug APK only.
+
+## PR status
+
+- PR: #6, open draft, base `master`, CI-verified head `c5d9c26`.
+- CI: PASS on run #12 at `c5d9c26`. The report correction commit is docs-only
+  and starts a new run on the new head. Confirm that run before merge.
+- Merge: not approved by this report. The owner merges. The stale cache device
+  check is BLOCKED until the owner decides whether it blocks the merge or is
+  deferred.
