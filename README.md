@@ -1,5 +1,7 @@
 # flutter_notification_kit
 
+Package version: 0.1.0.
+
 Reusable local notification toolkit for Flutter apps. It wraps
 `flutter_local_notifications` behind one service interface, adds channel and
 permission helpers, a schedule policy, deep link parsing, an optional cached
@@ -12,6 +14,11 @@ string, so each app keeps its own vocabulary.
 - Flutter >= 3.44
 - Dart ^3.12
 - Android and iOS
+
+## Compatibility notes
+
+- The bloc family is pinned to bloc 9.2.2, flutter_bloc 9.1.2, and bloc_test 10.0.1, because the newest releases require Dart 3.14 and the toolchain is Dart 3.13.4. Revisit the pin when Dart 3.14 lands.
+- http 1.6.0 appears in the resolved dependency graph as a transitive dependency through timezone 0.11.2. It is used only in timezone's browser.dart, a web-only path that is never compiled for Android or iOS. No package code imports http, and the package makes no network calls on the shipped mobile targets.
 
 ## Install
 
