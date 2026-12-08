@@ -6,13 +6,15 @@ Branch: `feat/gaps-implementation-2026-12-08`
 
 Base: `489fdc883b3ba5233db41bf80f4f22e1f8fc1fbd`
 
-Implementation commit: `ee1923d4a3c005578209971f1cc063feb323c133`
+Implementation commit: `8512360e1e521bde487856ceea47676f73ac15d8`
 
-Status: ready for owner review. No merge, no reviewers, no labels.
+Original implementation commit: `ee1923d4a3c005578209971f1cc063feb323c133`
+
+Status: reviewer corrections applied, ready for owner review. No merge, no reviewers, no labels.
 
 ## Result
 
-Full suite run after the last code change: yes, at `ee1923d4a3c005578209971f1cc063feb323c133`.
+Full suite run after the last code change: yes, at `8512360e1e521bde487856ceea47676f73ac15d8`.
 
 - Package suite: 135 tests passed.
 - Package coverage: 481 of 527 lines, 91.27 percent.
@@ -20,9 +22,18 @@ Full suite run after the last code change: yes, at `ee1923d4a3c005578209971f1cc0
 - `flutter analyze`: no issues.
 - `dart format --output=none --set-exit-if-changed`: clean.
 
-The docs commit after `ee1923d` adds only this report. No production or test code changed after the full suite run.
+The docs commit after `8512360` adds only this report. No production or test code changed after the full suite run.
 
 Baseline before this branch was 121 package tests at 90.89 percent (429 of 472 lines) and 33 example tests. This branch adds 14 package tests and 4 example tests.
+
+## Reviewer corrections
+
+The four converged review corrections were applied on top of `ee1923d` in `8512360`.
+
+- (a) Gap 1, HTTP source not wired into the demo. The source is not wired because there is no backend URL yet; wiring it would be fake. A top comment in `example/lib/http_notification_remote_data_source.dart` records that the 10 second per attempt client timeout is implemented and unit-tested, but the source is not wired into the demo flow because no backend exists yet, and it will be wired when the backend is ready. Client timeout unverified in the shipped flow; the demo runs on the mock remote.
+- (b) Gap 6, display-full-cache-100 reading. The owner confirms retention is a cache policy, not a display cap. A comment at the trim site in `lib/src/data/notification_repository_impl.dart` records that the trim before `writeAll` caps what is cached (30 days, 100 most recent) and the returned `NotificationFetchResult` intentionally keeps the full merged remote list. A display cap is a separate product decision for the senior.
+- (c) Gap 5, `NotificationsLoaded` un-sealing. The new root `CHANGELOG.md` has an Unreleased section with one entry stating `NotificationsLoaded` changed from a `final class` to a `class` so `NotificationsMarkAsReadFailed` can extend it in-library, and that this is a public API change. No version bump.
+- (d) Gap 5, `is NotificationsLoaded` check. grep found no is NotificationsLoaded success test. Files checked: every Dart file under `lib`, `test`, and `example`. Matches: three, all `is! NotificationsLoaded` guards in `lib/src/presentation/cubit/notifications_cubit.dart` at lines 60, 78, and 94. Count (0). None is a success test; failure handling checks `NotificationsMarkAsReadFailed` explicitly.
 
 ## Gaps implemented
 
@@ -31,6 +42,7 @@ Baseline before this branch was 121 package tests at 90.89 percent (429 of 472 l
 - Every remote attempt is wrapped with `Future.timeout`, default 10 seconds, configurable through `remoteTimeout`.
 - A timed out remote call flows through the existing stale cache fallback. With data cached the result is stale. With an empty cache the `TimeoutException` is rethrown.
 - The repository added `example/lib/http_notification_remote_data_source.dart` using `package:http` with a 10 second per attempt timeout.
+- Reviewer correction (a): client timeout unverified in the shipped flow. The 10 second per attempt timeout is implemented and unit-tested, but the HTTP source is not wired into the demo because no backend exists yet. The demo runs on the mock remote. It will be wired when the backend is ready.
 - Red first: repository tests failed on the missing `remoteTimeout` parameter, and the HTTP source did not exist.
 - Green: repository timeout tests pass, HTTP source tests pass.
 
@@ -73,12 +85,15 @@ Baseline before this branch was 121 package tests at 90.89 percent (429 of 472 l
 - The example inbox renders one fallback label per known type, all 13 demo types, plus a generic fallback for unknown types.
 - Red first: model tests failed with actual empty string instead of null, the service test had no null title case, and the inbox had no fallback.
 - Green: model tests (14), service tests (36), and inbox fallback test pass.
+- Reviewer correction (c): the `NotificationsLoaded` class modifier change is a public API change and is recorded in the root `CHANGELOG.md` under Unreleased. No version bump.
+- Reviewer correction (d): grep found no is NotificationsLoaded success test. Checked every Dart file under `lib`, `test`, and `example`. The only matches are three `is! NotificationsLoaded` guards in `lib/src/presentation/cubit/notifications_cubit.dart` (lines 60, 78, and 94), none used as a success test. Count (0). Failure handling checks `NotificationsMarkAsReadFailed` explicitly.
 
 ### Gap 6: cache retention
 
 - Before `writeAll`, the repository trims the list to items whose `createdAt` is no older than 30 days and keeps at most the 100 most recent items.
 - The local data source receives the trimmed list.
 - The returned `NotificationFetchResult` keeps the full merged remote list. This matches the agreed wording that trimming happens before `writeAll`; the retention policy is a cache policy, not a display cap.
+- Reviewer correction (b): the display-full-cache-100 reading is intended. Retention is a cache policy, not a display cap. The trim before `writeAll` caps what is cached (30 days, 100 most recent) and the returned `NotificationFetchResult` intentionally keeps the full merged remote list. A display cap is a separate product decision for the senior.
 - Red first: the constructor had no `now` clock parameter.
 - Green: 30 day trim (including the exact boundary) and 100 item cap tests pass.
 
@@ -103,9 +118,9 @@ flutter test --coverage
 cd example && flutter test
 ```
 
-Full package log: `C:\Users\ASUS\AppData\Local\Temp\opencode\gaps-device\package-full.log`
+Full package log: `C:\Users\ASUS\AppData\Local\Temp\opencode\gaps-device\package-full-corrections.log`
 
-Full example log: `C:\Users\ASUS\AppData\Local\Temp\opencode\gaps-device\example-full.log`
+Full example log: `C:\Users\ASUS\AppData\Local\Temp\opencode\gaps-device\example-full-corrections.log`
 
 ## Device verification
 
@@ -141,15 +156,20 @@ After the probe run I rebuilt and installed the normal example app with `flutter
 
 ## Deviations and notes
 
-1. The repository had no HTTP client at all: no `package:http`, no Dio, and no `HttpClient`. The Gap 1 client timeout is implemented in a new example data source, and `http` was added as a direct dependency of the example only. The package itself gains no dependency. The example `main.dart` still wires the mock remote; the HTTP source is available and tested but not used by the demo flow.
-2. Cache retention trims only the list written to storage. The returned list stays the full merged remote list, so a remote page larger than 100 items is displayed in full and cached as the 100 most recent items.
+1. The repository had no HTTP client at all: no `package:http`, no Dio, and no `HttpClient`. The Gap 1 client timeout is implemented in a new example data source, and `http` was added as a direct dependency of the example only. The package itself gains no dependency. The example `main.dart` still wires the mock remote; the HTTP source is available and tested but not used by the demo flow. Client timeout unverified in the shipped flow: the 10 second per attempt timeout is implemented and unit-tested, but it is not wired into the demo because no backend exists yet. It will be wired when the backend is ready.
+2. Display-full-cache-100 is intended. Cache retention trims only the list written to storage. The returned list stays the full merged remote list, so a remote page larger than 100 items is displayed in full and cached as the 100 most recent items. This is a cache policy, not a display cap; a display cap is a separate product decision for the senior.
 3. The 10 second SnackBar duration is proven by the widget test, not by the on-device auto dismiss, because accessibility is enabled on the test device and Flutter suppresses the timer under accessible navigation.
 4. The write queue is in-memory and process local. It fixes the demonstrated lost update between overlapping calls on one repository. It does not make the cache ACID and does not coordinate two processes.
-5. `NotificationsMarkAsReadFailed` extends `NotificationsLoaded` so the existing loaded list rendering and the retry guard work without duplicating fields. `NotificationsLoaded` changed from `final class` to `class` to allow that in-library subclass.
+5. `NotificationsMarkAsReadFailed` extends `NotificationsLoaded` so the existing loaded list rendering and the retry guard work without duplicating fields. `NotificationsLoaded` changed from `final class` to `class` to allow that in-library subclass. This is a public API change and is recorded in `CHANGELOG.md` under Unreleased. No version bump.
 6. The example `FakeNotificationRepository` test helper gained a `markAsReadError` field for the SnackBar test. It is test code only.
 7. The first CI run flagged `prefer_initializing_formals` on the new HTTP example source, a lint the local analyzer version did not report. The private `_baseUri` field became a public final `baseUri` assigned with `this.baseUri`. The final analyzer run, full package suite, and full example suite were re-run after that fix at `ee1923d`.
+8. The reviewer corrections changed comments, the changelog, and this report only. No runtime behavior changed. The full suites were re-run after those edits at `8512360`.
 
 ## Files changed
+
+Repository:
+
+- `CHANGELOG.md` (new)
 
 Package:
 
@@ -177,5 +197,9 @@ Example:
 - `example/test/http_notification_remote_data_source_test.dart` (new)
 - `example/test/helpers/fake_notification_repository.dart`
 - `example/test/inbox_page_test.dart`
+
+Docs:
+
+- `docs/internal/gaps-implementation-report-2026-12-08.md`
 
 Out of scope and untouched: merge, reviewers, labels, push to master.
