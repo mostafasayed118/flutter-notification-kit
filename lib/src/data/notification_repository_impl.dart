@@ -146,6 +146,11 @@ class NotificationRepositoryImpl implements NotificationRepository {
 
   /// Returns the cache subset: newest first, at most 100 items, no older
   /// than 30 days.
+  ///
+  /// The trim before `writeAll` caps what is cached (30 days, 100 most recent
+  /// items). The returned `NotificationFetchResult` intentionally keeps the
+  /// full merged remote list; a display cap is a separate product decision for
+  /// the senior.
   List<AppNotification> _trimForCache(List<AppNotification> items) {
     final cutoff = _now().subtract(_maxCacheAge);
     final retained =

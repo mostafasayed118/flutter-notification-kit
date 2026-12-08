@@ -3,6 +3,10 @@ import 'dart:convert';
 import 'package:flutter_notification_kit/flutter_notification_kit.dart';
 import 'package:http/http.dart' as http;
 
+// Client timeout (10 seconds per attempt) is implemented and unit-tested, but
+// this source is not wired into the demo flow because no backend exists yet.
+// Wire it in when the backend is ready.
+
 /// HTTP implementation of [NotificationRemoteDataSource] for the example app.
 ///
 /// A real app supplies its own backend client. This class exists so the
