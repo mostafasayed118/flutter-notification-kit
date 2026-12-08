@@ -12,7 +12,7 @@ authoritative result. The emulator table is a fast first pass.
 ## Build record
 
 - APK: `example/build/app/outputs/flutter-apk/app-debug.apk`
-- SHA-256: `159C0A2C269BEFBA0B38C4C9CB0E91F739DAA9D28D943E0F97D420D4F883835D`
+- SHA-256: `159C0A2C269BEFBA0B38C4C9CB0E91F739DAA9D28D943E0F97D420D4F883835D` (agent-measured on the owner's PC, not independently confirmed).
 - Size: 173,795,347 bytes, measured with `Get-Item` in a separate command.
 - Built with `flutter build apk --debug` after `flutter pub get` and
   `flutter analyze` (No issues found) from `master` at `e632c54`.
