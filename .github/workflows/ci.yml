@@ -93,3 +93,27 @@ jobs:
         run: flutter pub get
       - name: Build debug APK
         run: flutter build apk --debug
+
+  macos:
+    name: Example iOS build
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.5"
+          channel: stable
+          cache: true
+      - name: Install dependencies
+        run: flutter pub get
+      - name: Analyze
+        run: flutter analyze
+      - name: Test
+        run: flutter test
+      - name: Install example dependencies
+        working-directory: example
+        run: flutter pub get
+      - name: Build iOS without code signing
+        working-directory: example
+        run: flutter build ios --no-codesign
