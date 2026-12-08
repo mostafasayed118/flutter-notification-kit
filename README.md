@@ -409,6 +409,12 @@ The example app shows the full setup for four chimes.
 | Service lifetime | The application owns one service instance. Call `dispose()` at shutdown; it closes the links stream and the service cannot be reused. |
 | Backend title contract | The backend must send a non-empty title. The kit keeps empty titles in the cache so rows still render, but Android and iOS display a blank title. |
 
+Scheduling is exact-only: the kit schedules with an exact alarm and has no
+inexact fallback. If an exact alarm cannot be granted — for example the user
+denies or revokes the exact-alarm permission — scheduling fails with a
+`NotificationKitException` and nothing is scheduled; check
+`canScheduleExactNotifications()` and ask for the permission first.
+
 ## Tests
 
 The platform seam is `LocalNotificationService`. Unit and widget tests inject a

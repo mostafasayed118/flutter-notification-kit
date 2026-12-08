@@ -22,14 +22,16 @@ class NotificationsCubit extends Cubit<NotificationsState> {
   final GetNotifications _getNotifications;
   final MarkAsRead _markAsRead;
   final NotificationLogger _logger;
+  int _loadSequence = 0;
 
   /// Loads notifications and emits loading, loaded, empty or error.
   Future<void> load() async {
+    final sequence = ++_loadSequence;
     emit(const NotificationsLoading());
     try {
       final result = await _getNotifications();
       final notifications = result.notifications;
-      if (isClosed) {
+      if (isClosed || sequence != _loadSequence) {
         return;
       }
       if (notifications.isEmpty) {
@@ -47,7 +49,7 @@ class NotificationsCubit extends Cubit<NotificationsState> {
       );
     } catch (error) {
       _logger.warning('Loading notifications failed.', error);
-      if (isClosed) {
+      if (isClosed || sequence != _loadSequence) {
         return;
       }
       emit(NotificationsError(_messageFor(error)));

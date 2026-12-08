@@ -138,6 +138,30 @@ void main() {
     expect(result.single.isRead, isFalse);
   });
 
+  test(
+    'returns empty when the whole cached payload is not valid JSON',
+    () async {
+      final logger = TestNotificationLogger();
+      final source = HiveNotificationLocalDataSource(box: box, logger: logger);
+      await box.put(
+        HiveNotificationLocalDataSource.cacheKey,
+        'this is not json {{{',
+      );
+
+      expect(await source.readAll(), isEmpty);
+      expect(logger.warnings, hasLength(1));
+    },
+  );
+
+  test('returns empty when the cached payload is not a list', () async {
+    final logger = TestNotificationLogger();
+    final source = HiveNotificationLocalDataSource(box: box, logger: logger);
+    await box.put(HiveNotificationLocalDataSource.cacheKey, '{"id":"1"}');
+
+    expect(await source.readAll(), isEmpty);
+    expect(logger.warnings, hasLength(1));
+  });
+
   test('clears every cached notification', () async {
     final source = HiveNotificationLocalDataSource(box: box);
     await source.writeAll(<AppNotification>[buildNotification(id: '1')]);

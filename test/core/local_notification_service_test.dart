@@ -337,6 +337,16 @@ void main() {
       expect(details['sound'], 'alert');
     });
 
+    test('rejects showing when the permission is denied', () async {
+      permissions.status = 0;
+
+      await expectLater(
+        service.show(buildNotification(id: 'denied-show')),
+        throwsA(isA<NotificationKitException>()),
+      );
+      expect(plugin.lastCall('show'), isNull);
+    });
+
     test('uses the default channel for unknown types', () async {
       await service.show(
         buildNotification(id: '2', type: 'unexpected', payload: '  '),
@@ -470,6 +480,39 @@ void main() {
       expect(plugin.lastCall('zonedSchedule'), isNull);
     });
 
+    test('rejects scheduling when the permission is denied', () async {
+      permissions.status = 0;
+
+      await expectLater(
+        service.schedule(
+          ScheduledAppNotification(
+            notification: buildNotification(id: 'denied-schedule'),
+            scheduledAt: DateTime.now().add(const Duration(days: 1)),
+          ),
+        ),
+        throwsA(isA<NotificationKitException>()),
+      );
+      expect(plugin.lastCall('zonedSchedule'), isNull);
+    });
+
+    test(
+      'rejects scheduling when the permission is permanently denied',
+      () async {
+        permissions.status = 2;
+
+        await expectLater(
+          service.schedule(
+            ScheduledAppNotification(
+              notification: buildNotification(id: 'permanently-denied'),
+              scheduledAt: DateTime.now().add(const Duration(days: 1)),
+            ),
+          ),
+          throwsA(isA<NotificationKitException>()),
+        );
+        expect(plugin.lastCall('zonedSchedule'), isNull);
+      },
+    );
+
     test('translates the exact alarm platform error', () async {
       plugin.zonedScheduleError = PlatformException(
         code: 'exact_alarms_not_permitted',
@@ -492,8 +535,11 @@ void main() {
       );
     });
 
-    test('rethrows unrelated platform errors', () async {
-      plugin.zonedScheduleError = PlatformException(code: 'boom');
+    test('translates unrelated platform errors to a kit error', () async {
+      plugin.zonedScheduleError = PlatformException(
+        code: 'boom',
+        message: 'kaput',
+      );
 
       await expectLater(
         service.schedule(
@@ -502,7 +548,13 @@ void main() {
             scheduledAt: DateTime.now().add(const Duration(days: 1)),
           ),
         ),
-        throwsA(isA<PlatformException>()),
+        throwsA(
+          isA<NotificationKitException>().having(
+            (NotificationKitException error) => error.message,
+            'message',
+            contains('boom'),
+          ),
+        ),
       );
     });
 
@@ -540,6 +592,32 @@ void main() {
       );
 
       expect(plugin.lastCall('zonedSchedule'), isNotNull);
+    });
+
+    test('enforces the Android pending alarm limit', () async {
+      final limitedService = FlutterLocalNotificationService(
+        config: _config,
+        logger: logger,
+        schedulePolicy: NotificationSchedulePolicy.forTesting(
+          maxPendingAndroid: 2,
+        ),
+      );
+      addTearDown(limitedService.dispose);
+      plugin.pending = <Map<String, Object?>>[
+        <String, Object?>{'id': 0},
+        <String, Object?>{'id': 1},
+      ];
+
+      await expectLater(
+        limitedService.schedule(
+          ScheduledAppNotification(
+            notification: buildNotification(id: 'android-limit'),
+            scheduledAt: DateTime.now().add(const Duration(days: 1)),
+          ),
+        ),
+        throwsA(isA<NotificationScheduleLimitException>()),
+      );
+      expect(plugin.lastCall('zonedSchedule'), isNull);
     });
   });
 
