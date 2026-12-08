@@ -353,6 +353,13 @@ void main() {
       expect(details['sound'], 'chime');
     });
 
+    test('passes a null title to the plugin when the title is empty', () async {
+      await service.show(buildNotification(id: '4', title: ''));
+
+      final arguments = _arguments(plugin.lastCall('show')!);
+      expect(arguments['title'], isNull);
+    });
+
     test('sends Darwin details, badge and sound on iOS', () async {
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
       FlutterLocalNotificationsPlatform.instance =

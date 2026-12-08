@@ -71,6 +71,22 @@ class NotificationsCubit extends Cubit<NotificationsState> {
       await _markAsRead(id);
     } catch (error) {
       _logger.warning('Marking notification $id as read failed.', error);
+      if (isClosed) {
+        return;
+      }
+      final latest = state;
+      if (latest is! NotificationsLoaded) {
+        return;
+      }
+      emit(
+        NotificationsMarkAsReadFailed(
+          id: id,
+          message: _markAsReadMessageFor(error),
+          notifications: latest.notifications,
+          unreadCount: latest.unreadCount,
+          isStale: latest.isStale,
+        ),
+      );
       return;
     }
 
@@ -97,5 +113,12 @@ class NotificationsCubit extends Cubit<NotificationsState> {
       return error.message;
     }
     return 'Could not load notifications.';
+  }
+
+  String _markAsReadMessageFor(Object error) {
+    if (error is NotificationKitException) {
+      return error.message;
+    }
+    return 'Could not mark the notification as read.';
   }
 }

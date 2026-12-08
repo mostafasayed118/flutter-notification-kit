@@ -13,7 +13,13 @@ class NotificationKitException implements Exception {
 /// Thrown when notifications cannot be fetched from the remote source.
 class NotificationFetchException extends NotificationKitException {
   /// Creates a fetch exception.
-  const NotificationFetchException(super.message);
+  ///
+  /// [statusCode] is the HTTP status when the failure came from a response.
+  /// A missing status means a network or transport failure.
+  const NotificationFetchException(super.message, {this.statusCode});
+
+  /// HTTP status code of the failed response, when one was received.
+  final int? statusCode;
 }
 
 /// Thrown when the platform pending notification limit is reached.
