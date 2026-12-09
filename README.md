@@ -146,6 +146,10 @@ badges. The notification id maps to a stable positive 31 bit integer, so showing
 or cancelling the same notification id again targets the same platform
 notification across restarts.
 
+If the platform fails to show the notification, `show()` throws a
+`NotificationKitException` (`Showing failed with <code>: <message>`), the same
+platform-error translation `schedule()` applies.
+
 Showing or scheduling the same `id` again replaces the existing platform
 notification; it is not kept as a second entry. The demo screen appends a press
 counter to its own ids so each double tap is a separate notification. A backend
@@ -424,6 +428,12 @@ inexact fallback. If an exact alarm cannot be granted — for example the user
 denies or revokes the exact-alarm permission — scheduling fails with a
 `NotificationKitException` and nothing is scheduled; check
 `canScheduleExactNotifications()` and ask for the permission first.
+
+`show()` and `cancel()` platform failures are translated the same way: a
+platform error surfaces as a `NotificationKitException`
+(`Showing failed with <code>: <message>` /
+`Canceling failed with <code>: <message>`) instead of leaking the raw platform
+exception past the kit exception path.
 
 ## Tests
 
