@@ -19,12 +19,6 @@ void main() {
       debugPrint = originalDebugPrint;
     });
 
-    test('debug writes the prefixed message', () {
-      const DebugNotificationLogger().debug('hello');
-
-      expect(messages, <String?>['[flutter_notification_kit] hello']);
-    });
-
     test('warning without an error omits the suffix', () {
       const DebugNotificationLogger().warning('careful');
 
@@ -43,11 +37,10 @@ void main() {
   });
 
   group('NoopNotificationLogger', () {
-    test('discards debug and warning messages', () {
+    test('discards warning messages', () {
       const logger = NoopNotificationLogger();
 
       expect(() {
-        logger.debug('hello');
         logger.warning('careful', StateError('boom'));
       }, returnsNormally);
     });

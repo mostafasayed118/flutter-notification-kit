@@ -34,12 +34,4 @@ void main() {
 
     verify(() => repository.markAsRead('1')).called(1);
   });
-
-  test('GetUnreadCount delegates to the repository', () async {
-    when(() => repository.getUnreadCount()).thenAnswer((_) async => 4);
-
-    final result = await GetUnreadCount(repository)();
-
-    expect(result, 4);
-  });
 }

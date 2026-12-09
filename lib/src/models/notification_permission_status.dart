@@ -7,8 +7,5 @@ enum NotificationPermissionStatus {
   denied,
 
   /// The user denied the request permanently; open app settings instead.
-  permanentlyDenied;
-
-  /// Whether notifications are allowed.
-  bool get isGranted => this == NotificationPermissionStatus.granted;
+  permanentlyDenied,
 }
