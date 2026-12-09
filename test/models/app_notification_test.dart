@@ -99,6 +99,64 @@ void main() {
       expect(boolean.payload, 'true');
     });
 
+    test('throws FormatException when title is not a string', () {
+      expect(
+        () => AppNotification.fromJson(<String, Object?>{
+          'id': '1',
+          'title': 42,
+          'body': 'World',
+          'type': 'system',
+          'createdAt': '2026-12-08T09:30:00Z',
+        }),
+        throwsA(
+          isA<FormatException>().having(
+            (FormatException error) => error.message,
+            'message',
+            allOf(contains('title'), contains('String')),
+          ),
+        ),
+      );
+    });
+
+    test('throws FormatException when body is not a string', () {
+      expect(
+        () => AppNotification.fromJson(<String, Object?>{
+          'id': '1',
+          'title': 'Hello',
+          'body': 42,
+          'type': 'system',
+          'createdAt': '2026-12-08T09:30:00Z',
+        }),
+        throwsA(
+          isA<FormatException>().having(
+            (FormatException error) => error.message,
+            'message',
+            allOf(contains('body'), contains('String')),
+          ),
+        ),
+      );
+    });
+
+    test('throws FormatException when relatedId is not a string', () {
+      expect(
+        () => AppNotification.fromJson(<String, Object?>{
+          'id': '1',
+          'title': 'Hello',
+          'body': 'World',
+          'type': 'system',
+          'relatedId': true,
+          'createdAt': '2026-12-08T09:30:00Z',
+        }),
+        throwsA(
+          isA<FormatException>().having(
+            (FormatException error) => error.message,
+            'message',
+            allOf(contains('relatedId'), contains('String')),
+          ),
+        ),
+      );
+    });
+
     test('throws FormatException when id is missing', () {
       expect(
         () => AppNotification.fromJson(<String, Object?>{

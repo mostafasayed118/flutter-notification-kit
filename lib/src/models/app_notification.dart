@@ -45,16 +45,16 @@ class AppNotification extends Equatable {
       );
     }
 
-    final title = json['title'];
-    final body = json['body'];
-    final relatedId = json['relatedId'];
+    final title = _optionalStringField(json, 'title');
+    final body = _optionalStringField(json, 'body');
+    final relatedId = _optionalStringField(json, 'relatedId');
 
     return AppNotification(
       id: id.toString(),
-      title: title is String ? title : null,
-      body: body is String ? body : '',
+      title: title,
+      body: body ?? '',
       type: type,
-      relatedId: relatedId?.toString(),
+      relatedId: relatedId,
       isRead: json['isRead'] == true,
       createdAt: createdAt,
       payload: _encodePayload(json['payload']),
@@ -149,6 +149,17 @@ class AppNotification extends Equatable {
     createdAt,
     payload,
   ];
+
+  static String? _optionalStringField(Map<String, Object?> json, String field) {
+    final value = json[field];
+    if (value == null) {
+      return null;
+    }
+    if (value is String) {
+      return value;
+    }
+    throw FormatException('AppNotification.$field must be a String.');
+  }
 
   static String? _encodePayload(Object? value) {
     if (value == null) {
