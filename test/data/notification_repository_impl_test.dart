@@ -343,6 +343,21 @@ void main() {
       expect(result.isStale, isFalse);
       expect(logger.warnings, hasLength(1));
     });
+
+    test('returns remote data when reading cached read state fails', () async {
+      final remoteItems = <AppNotification>[buildNotification(id: '1')];
+      when(
+        () => remote.fetchNotifications(),
+      ).thenAnswer((_) async => remoteItems);
+      when(() => local.readAll()).thenThrow(Exception('cache read failed'));
+      when(() => local.writeAll(any())).thenAnswer((_) async {});
+
+      final result = await repository.getNotifications();
+
+      expect(result.notifications, remoteItems);
+      expect(result.isStale, isFalse);
+      expect(logger.warnings, hasLength(1));
+    });
   });
 
   test('markAsRead delegates to the local cache', () async {

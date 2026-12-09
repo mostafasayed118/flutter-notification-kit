@@ -164,6 +164,7 @@ class FlutterLocalNotificationService implements LocalNotificationService {
   @override
   Future<void> show(AppNotification notification, {int? badgeNumber}) async {
     await _ensureInitialized();
+    await _requirePermissionGranted('showing notifications');
     final channel = _config.channelForType(notification.type);
     await _plugin.show(
       id: notification.notificationId,
@@ -185,14 +186,20 @@ class FlutterLocalNotificationService implements LocalNotificationService {
       );
     }
 
+    await _requirePermissionGranted('scheduling notifications');
+
     final pending = await pendingNotificationIds();
+    final isIOS = defaultTargetPlatform == TargetPlatform.iOS;
     if (!_schedulePolicy.canSchedule(
-      isIOS: defaultTargetPlatform == TargetPlatform.iOS,
+      isIOS: isIOS,
       pendingCount: pending.length,
     )) {
       throw NotificationScheduleLimitException(
-        'iOS keeps at most ${_schedulePolicy.maxPendingIOS} pending '
-        'notifications. Cancel one before scheduling another.',
+        isIOS
+            ? 'iOS keeps at most ${_schedulePolicy.maxPendingIOS} pending '
+                  'notifications. Cancel one before scheduling another.'
+            : 'Android pending alarm limit reached. Cancel one before '
+                  'scheduling another.',
       );
     }
 
@@ -218,7 +225,10 @@ class FlutterLocalNotificationService implements LocalNotificationService {
           'alarm permission before scheduling.',
         );
       }
-      rethrow;
+      throw NotificationKitException(
+        'Scheduling failed with ${error.code}: '
+        '${error.message ?? 'unknown error'}',
+      );
     }
   }
 
@@ -364,6 +374,16 @@ class FlutterLocalNotificationService implements LocalNotificationService {
   Future<void> _ensureInitialized() async {
     if (!_initialized) {
       await initialize();
+    }
+  }
+
+  Future<void> _requirePermissionGranted(String action) async {
+    final status = await permissionStatus();
+    if (status != NotificationPermissionStatus.granted) {
+      throw NotificationKitException(
+        'Notification permission is not granted. Grant permission before '
+        '$action.',
+      );
     }
   }
 

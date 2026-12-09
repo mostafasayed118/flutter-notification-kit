@@ -13,7 +13,15 @@ void main() {
   });
 
   test('does not apply the iOS limit on Android', () {
-    expect(policy.canSchedule(isIOS: false, pendingCount: 500), isTrue);
+    expect(policy.canSchedule(isIOS: false, pendingCount: 64), isTrue);
+  });
+
+  test('allows Android scheduling below the 500 pending alarm limit', () {
+    expect(policy.canSchedule(isIOS: false, pendingCount: 499), isTrue);
+  });
+
+  test('blocks Android scheduling at the 500 pending alarm limit', () {
+    expect(policy.canSchedule(isIOS: false, pendingCount: 500), isFalse);
   });
 
   test('supports a custom limit', () {
@@ -26,6 +34,20 @@ void main() {
   test('rejects an invalid limit', () {
     expect(
       () => NotificationSchedulePolicy(maxPendingIOS: 0),
+      throwsArgumentError,
+    );
+  });
+
+  test('supports a custom Android pending limit for tests', () {
+    final custom = NotificationSchedulePolicy.forTesting(maxPendingAndroid: 2);
+
+    expect(custom.canSchedule(isIOS: false, pendingCount: 1), isTrue);
+    expect(custom.canSchedule(isIOS: false, pendingCount: 2), isFalse);
+  });
+
+  test('rejects an invalid Android pending limit for tests', () {
+    expect(
+      () => NotificationSchedulePolicy.forTesting(maxPendingAndroid: 0),
       throwsArgumentError,
     );
   });

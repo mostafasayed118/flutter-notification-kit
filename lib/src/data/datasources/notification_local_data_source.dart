@@ -17,6 +17,9 @@ abstract interface class NotificationLocalDataSource {
   Future<void> markAsRead(String id);
 
   /// Removes every cached notification.
+  ///
+  /// The Hive implementation clears the whole box, so give this data
+  /// source a dedicated box that no other feature uses.
   Future<void> clear();
 }
 

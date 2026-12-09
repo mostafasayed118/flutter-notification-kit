@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_notification_kit/flutter_notification_kit.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -325,6 +327,70 @@ void main() {
             'unread',
             0,
           ),
+    ],
+  );
+
+  blocTest<NotificationsCubit, NotificationsState>(
+    'markAsRead surfaces the kit exception message on failure',
+    build: () {
+      when(() => getNotifications()).thenAnswer(
+        (_) async => fetchResult(<AppNotification>[buildNotification(id: '1')]),
+      );
+      when(
+        () => markAsRead('1'),
+      ).thenThrow(const NotificationKitException('storage unavailable'));
+      return cubit;
+    },
+    act: (NotificationsCubit cubit) async {
+      await cubit.load();
+      await cubit.markAsRead('1');
+    },
+    expect: () => <Matcher>[
+      equals(const NotificationsLoading()),
+      isA<NotificationsLoaded>(),
+      isA<NotificationsMarkAsReadFailed>().having(
+        (NotificationsMarkAsReadFailed state) => state.message,
+        'message',
+        'storage unavailable',
+      ),
+    ],
+    verify: (_) {
+      expect(logger.warnings, hasLength(1));
+    },
+  );
+
+  final firstCompleter = Completer<NotificationFetchResult>();
+  final secondCompleter = Completer<NotificationFetchResult>();
+  var loadCalls = 0;
+
+  blocTest<NotificationsCubit, NotificationsState>(
+    'a slower earlier load does not overwrite a later load',
+    build: () {
+      when(() => getNotifications()).thenAnswer((_) {
+        loadCalls++;
+        return loadCalls == 1 ? firstCompleter.future : secondCompleter.future;
+      });
+      return cubit;
+    },
+    act: (NotificationsCubit cubit) async {
+      final firstLoad = cubit.load();
+      final secondLoad = cubit.load();
+      secondCompleter.complete(
+        fetchResult(<AppNotification>[buildNotification(id: 'second')]),
+      );
+      await secondLoad;
+      firstCompleter.complete(
+        fetchResult(<AppNotification>[buildNotification(id: 'first')]),
+      );
+      await firstLoad;
+    },
+    expect: () => <Matcher>[
+      equals(const NotificationsLoading()),
+      isA<NotificationsLoaded>().having(
+        (NotificationsLoaded state) => state.notifications.single.id,
+        'id',
+        'second',
+      ),
     ],
   );
 }
