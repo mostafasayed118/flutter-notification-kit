@@ -211,15 +211,26 @@ after. Focused run (link/service/hive tests): green.
 
 ## Device verification
 
-Device present and used (no NEEDS DEVICE outstanding for this session):
-Infinix X6882, Android 14, serial `13372704AR007777`. Built the example debug
-APK (195,452,548 bytes), `adb install -r` succeeded, launched
-`.MainActivity`; `topResumedActivity` shows the example activity and the
-pulled screenshot shows the demo rendered with "Notifications are allowed".
-Filtered logcat had 0 lines matching fatal/unhandled/kit-warning patterns —
-the P18 channel read runs at startup without crashing (its warning is silent
-by default after P20's noop default, by design). No keyevent 26 was used (none
-was needed). iOS/macOS on-device behaviour was not exercised in this session.
+This was a **smoke test only** (corrected wording, see Corrections
+addendum §3): debug APK installed, app launched, demo rendered, no fatal log
+lines. It does **not** verify P18 channel immutability (a code property —
+Android silently ignores changed settings for an existing channel id; a
+smoke launch cannot prove the warning path) and it does **not** verify P19
+(wrong platform: P19 is the iOS pending-limit check-then-schedule race; the
+Infinix is Android, so the iOS 64-limit concurrency path cannot run on it).
+
+- Device: Infinix X6882, Android 14, serial `13372704AR007777`. Built the
+  example debug APK (195,452,548 bytes), `adb install -r` succeeded,
+  launched `.MainActivity`; `topResumedActivity` shows the example activity
+  and the pulled screenshot shows the demo rendered with "Notifications are
+  allowed". Filtered logcat had 0 lines matching fatal/unhandled patterns.
+  No keyevent 26 was used (none was needed).
+- **P18 device status: NEEDS DEVICE** — channel-immutability warning needs
+  an install where a channel id already exists with different settings,
+  then an init run with a real logger; not exercised on device.
+- **P19 device status: NEEDS DEVICE** — iOS-only; requires an iPhone/iPad
+  with the 63-of-64 pending state. Android smoke cannot cover it.
+- iOS/macOS on-device behaviour was not exercised in this session.
 
 ## Remaining work
 
@@ -231,3 +242,230 @@ was needed). iOS/macOS on-device behaviour was not exercised in this session.
   provide the off-device gates not run here).
 - NEEDS DEVICE: none for the fixes in this session; iOS/macOS device checks
   remain owner/CI-gated if wanted before release.
+
+## Corrections addendum (review evidence, 2026-12-09)
+
+Report-only corrections session on this branch: no production or test code
+changed. Report size before corrections: **13472 bytes / 233 lines**.
+Report size after corrections (measured at the end of this session, after
+the final edit):     29500 bytes /       471 lines.
+
+### 1. Per-file coverage diff (baseline `afa0f59` vs final HEAD)
+
+Method: baseline coverage regenerated in a detached worktree at `afa0f59`
+(`flutter test --coverage` → 149 passed, 500/542); final coverage regenerated
+in this session at HEAD `b20170c` (see §4). Per-file `LH`/`LF` parsed from
+both `coverage/lcov.info` files.
+
+| File | Baseline | Final | Δ covered | Δ total |
+| --- | --- | --- | --- | --- |
+| `lib/src/core/local_notification_service.dart` | 171/171 | 196/197 | +25 | +26 |
+| `lib/src/core/notification_kit_exception.dart` | 3/5 | 5/5 | +2 | 0 |
+| `lib/src/core/notification_link_resolver.dart` | 5/5 | 0/0 (file removed) | −5 | −5 |
+| `lib/src/core/notification_logger.dart` | 2/9 | 6/6 | +4 | −3 |
+| `lib/src/core/notification_schedule_policy.dart` | 11/11 | 11/11 | 0 | 0 |
+| `lib/src/core/notification_schedule_time.dart` | 10/10 | 10/10 | 0 | 0 |
+| `lib/src/data/datasources/mock_notification_remote_data_source.dart` | 8/9 | 9/9 | +1 | 0 |
+| `lib/src/data/datasources/notification_local_data_source.dart` | 31/31 | 35/35 | +4 | +4 |
+| `lib/src/data/notification_repository_impl.dart` | 58/58 | 58/58 | 0 | 0 |
+| `lib/src/domain/usecases/get_notifications.dart` | 2/2 | 2/2 | 0 | 0 |
+| `lib/src/domain/usecases/get_unread_count.dart` | 2/2 | 0/0 (file removed) | −2 | −2 |
+| `lib/src/domain/usecases/mark_as_read.dart` | 2/2 | 2/2 | 0 | 0 |
+| `lib/src/models/app_notification.dart` | 63/64 | 65/65 | +2 | +1 |
+| `lib/src/models/notification_channel_config.dart` | 1/11 | 11/11 | +10 | 0 |
+| `lib/src/models/notification_fetch_result.dart` | 1/3 | 3/3 | +2 | 0 |
+| `lib/src/models/notification_kit_config.dart` | 38/50 | 50/50 | +12 | 0 |
+| `lib/src/models/notification_link.dart` | 20/26 | 27/27 | +7 | +1 |
+| `lib/src/models/notification_permission_status.dart` | 0/1 | 0/0 | 0 | −1 |
+| `lib/src/models/scheduled_app_notification.dart` | 7/7 | 7/7 | 0 | 0 |
+| `lib/src/presentation/cubit/notifications_cubit.dart` | 51/51 | 51/51 | 0 | 0 |
+| `lib/src/presentation/cubit/notifications_state.dart` | 14/14 | 14/14 | 0 | 0 |
+| **Total** | **500/542** | **562/563** | **+62** | **+21** |
+
+No coverage suppression or scope change was introduced. Exact commands run
+in this session (PowerShell):
+
+```text
+rg -n 'coverage:ignore' C:\Users\ASUS\AppData\Local\Temp\opencode\baseline-afa0f59\lib
+→ (no output, exit 1)
+rg -n 'coverage:ignore' lib
+→ (no output, exit 1)
+```
+
+Zero `coverage:ignore` comments exist at baseline and at final HEAD, and the
+same `--coverage` scope (`lib/`) produced both files above.
+
+Denominator reconciliation (+21 net): gains are new executable lines from
+the fixes — `local_notification_service.dart` +26 (P18 channel-diff warning
+helpers `_warnIfExistingChannelsDiffer`/`_androidChannelDiffers` plus P19
+`_enqueueSchedule` chain), `notification_local_data_source.dart` +4 (P20
+`_redactedJsonError` helper), `app_notification.dart` +1 net (P17
+`_optionalStringField` helper net of P16 sentinel lines), `notification_link.dart`
++1 net (P20 offset-only `FormatException`). Losses are the P12 deletions:
+`notification_link_resolver.dart` −5, `notification_logger.dart` −3 (the
+removed `debug` method bodies), `get_unread_count.dart` −2,
+`notification_permission_status.dart` −1 (`isGranted`). Arithmetic:
++26 +4 +1 +1 −5 −3 −2 −1 = **+21** (542 → 563). Covered-line gains (+62) are
+mostly P11 tests newly covering previously uncovered lines in unchanged
+files (config +12, channel-config +10, link +7, logger +4, …).
+
+### 2. Per-item evidence (P11–P20)
+
+- **P11** — new/extended test names: `warning without an error omits the suffix`,
+  `warning with an error appends it in parentheses`, `discards warning messages`
+  (`test/core/notification_logger_test.dart:22,30,40`); `toString prefixes the message`,
+  `subclasses inherit the prefixed toString` (`:50,57`); `supports value equality for distinct instances`
+  (`test/models/notification_fetch_result_test.dart:5`,
+  `test/models/notification_channel_config_test.dart:36`); `rejects an empty androidIcon`,
+  `rejects an empty timeZoneName`, `rejects a channel with an empty name`,
+  `defaultChannel throws when the default channel is missing`,
+  `supports value equality through props` (`test/models/notification_kit_config_test.dart:112,125,138,156,170`);
+  `link equality uses the sorted arguments signature` (`test/models/notification_link_test.dart:143`);
+  `falls back to toString for non-string non-map payloads` (`test/models/app_notification_test.dart:80`);
+  `waits for the configured delay before returning` (`test/data/mock_notification_remote_data_source_test.dart:79`).
+- **P12** — `CHANGELOG.md:5-8` (Unreleased → Breaking), verbatim:
+  > `- Removed unused public surface: \`NotificationPermissionStatus.isGranted\`, \`NotificationLogger.debug\`, \`GetUnreadCount\`, and \`NotificationLinkResolver\` (including their barrel exports and files). Implementations of \`NotificationLogger\` no longer need a \`debug\` method.`
+  > `- Barrel no longer exports implementation files: \`FlutterLocalNotificationService\`, \`HiveNotificationLocalDataSource\`, \`MockNotificationRemoteDataSource\`, \`NotificationRepositoryImpl\`, \`NotificationSchedulePolicy\`, and \`toZonedWallClock\` are no longer exported from \`flutter_notification_kit.dart\`. Import them directly from their \`src/\` files (for example \`package:flutter_notification_kit/src/core/local_notification_service.dart\`) if needed.`
+  Removed symbols (complete list): `NotificationPermissionStatus.isGranted`;
+  `NotificationLogger.debug` (+ both implementations);
+  `GetUnreadCount` class/file/export; `NotificationLinkResolver` class/file/export/test.
+- **P13** — commands and outputs (this session):
+  `git show afa0f59:lib/flutter_notification_kit.dart | Select-String -Pattern '^export' | Measure-Object` → `23`;
+  same at `39b12b8` (after P12) → `21`; `rg -c '^export' lib/flutter_notification_kit.dart` at HEAD → `17`.
+  Final barrel is 17 exports with `show` clauses for `LocalNotificationService`
+  and `NotificationLocalDataSource` only.
+- **P14** — before (`afa0f59:README.md:410`):
+  > `| Backend title contract | The backend must send a non-empty title. The kit keeps empty titles in the cache so rows still render, but Android and iOS display a blank title. |`
+  After (`README.md:420`):
+  > `| Backend title contract | Send a non-empty title when you can. An empty title is coerced to null: the plugin receives a null title, and list rows should fall back to a per-type display title (the example inbox does). |`
+- **P15** — commands and outputs (this session, final tree):
+  `rg -n 'extends NotificationsLoaded' lib test example` →
+  `lib\src\presentation\cubit\notifications_state.dart:57:final class NotificationsMarkAsReadFailed extends NotificationsLoaded {` (only hit);
+  `rg -n 'extends NotificationsMarkAsReadFailed' lib test example` → (no output, exit 1).
+- **P16** — sentinel test names: `copyWith clears title, relatedId and payload when passed null`
+  (`test/models/app_notification_test.dart:238`) and
+  `copyWith keeps nullable fields when they are omitted` (`:252`).
+- **P17** — `FormatException` test names: `throws FormatException when title is not a string`
+  (`test/models/app_notification_test.dart:102`),
+  `throws FormatException when body is not a string` (`:121`),
+  `throws FormatException when relatedId is not a string` (`:140`), each asserting
+  `AppNotification.<field> must be a String.`
+- **P18** — README (`README.md:76-82`):
+  > `` `channels` are created on Android during `initialize()`. Android creates each channel once: changing a channel's settings in code after its id already exists on a device does nothing. Ship a new channel id, or reinstall the app, to apply changed channel settings. During initialization the adapter compares existing Android channels with the configured ones and logs a warning through its `NotificationLogger` when a channel id already exists with different settings. ``
+  Limits row (`README.md:419`):
+  > `| Android notification channels | Created once per channel id. Changed channel settings have no effect on an existing id; use a new channel id or reinstall the app. Initialization warns through the logger when an existing channel differs from the config. |`
+  Dartdoc (`lib/src/core/local_notification_service.dart:29-33`, on `initialize()`):
+  > `/// Android channels are created once. Changing channel settings in code after a channel id already exists on a device does nothing: use a new channel id, or reinstall the app, to apply changed settings. When an existing channel differs from the configured one, the adapter logs a warning through its [NotificationLogger] during initialization.`
+  Feasibility: **the init warning was possible and is implemented** — pinned
+  `flutter_local_notifications` 23.0.4 exposes
+  `AndroidFlutterLocalNotificationsPlugin.getNotificationChannels()`, called at
+  `local_notification_service.dart:363`; tests `warns when an existing channel was created differently`
+  (`test/core/local_notification_service_test.dart:229`) and
+  `does not warn when existing channels match the config` (`:242`).
+- **P19** — deterministic test name: `serializes concurrent schedules at the iOS pending limit`
+  (`test/core/local_notification_service_test.dart:731`): fake plugin pre-seeded
+  with 63 pending (iOS limit 64), `zonedSchedule` gated on a completer, two
+  concurrent `schedule()` calls → exactly one succeeds, one throws
+  `NotificationScheduleLimitException`, one plugin `zonedSchedule`, pending = 64.
+- **P20** — logger default diff. Before (`afa0f59:lib/src/core/local_notification_service.dart`):
+  `NotificationLogger logger = const DebugNotificationLogger(),`
+  After (HEAD `:99`): `NotificationLogger logger = const NoopNotificationLogger(),`
+  Tests asserting no route/type in warning output:
+  `does not log the route when it is not absolute` (`test/models/notification_link_test.dart:71`,
+  asserts output contains neither `secret-route-token` nor `secret-type-token`, `:83-84`),
+  `does not log payload contents when JSON is invalid` (`:87`, same assertions `:98-99`),
+  and `defaults to a noop logger` (`test/core/local_notification_service_test.dart:262`).
+
+### 3. Device claim (corrected)
+
+The Device verification section above was reworded in place: the Infinix run
+is a **smoke test only** (debug APK installed, launched, demo rendered, no
+fatal log lines). It does not verify P18 (channel immutability is a code
+property; the smoke launch cannot prove the mismatch-warning path) and does
+not verify P19 (wrong platform: P19 is iOS check-then-schedule concurrency,
+the Infinix is Android). Recorded statuses: **P18 NEEDS DEVICE**,
+**P19 NEEDS DEVICE** (reasons in the section).
+
+### 4. SHA-to-metric mapping
+
+The figures originally quoted in this report (171 passed, 562/563) were
+measured at the P20 code tip **`5794e30`**, before the report commit
+`b20170c` existed. Commits between them — `git log --oneline 5794e30..b20170c`:
+
+```text
+b20170c docs: add notification kit low items fix report 2026-12-09
+```
+
+`b20170c` touches docs only (1 file: this report, 233 insertions; no code,
+no tests). Because HEAD moved after the original measurement, the final
+full suite was **re-run at HEAD `b20170c` in this corrections session**
+(package `flutter test --coverage`, example `flutter test`): package
+**171 passed, coverage 562/563**; example **37 passed** — identical numbers,
+now measured at HEAD. The figures of record are therefore the HEAD reruns.
+
+### 5. Single uncovered line (563 − 562)
+
+`lib/src/core/local_notification_service.dart:364` — `    } on Exception {`
+(the catch guarding `await android.getNotificationChannels();` at `:363`;
+its body is `return;` at `:365`, inside `_warnIfExistingChannelsDiffer`).
+It is intentionally defensive: the P18 warning check must never block or
+fail `initialize()` if reading existing channels throws, so the failure is
+swallowed and init proceeds. A test for it *was considered* during P18: the
+fake plugin would need a throwing `getNotificationChannels` path; it was
+not added because the branch is a one-line swallow with no observable
+behaviour beyond "init still succeeds", which the matching/differing-channel
+tests already imply for the non-throwing paths. Recorded here as a known
+trivial uncovered branch, not a defect; adding the throwing-fake test later
+would close it.
+
+### 6. Analyze and format evidence (re-run at HEAD, this session)
+
+Package:
+
+```text
+flutter analyze        → Analyzing flutter-notification-kit... / No issues found! (ran in 49.5s)   exit=0
+dart format --set-exit-if-changed lib test
+                       → Formatted 40 files (0 changed) in 0.22 seconds.                            exit=0
+```
+
+Example:
+
+```text
+flutter analyze        → Analyzing example... / No issues found! (ran in 22.0s)                     exit=0
+dart format --set-exit-if-changed lib test
+                       → Formatted 15 files (0 changed) in 0.10 seconds.                            exit=0
+```
+
+### 7. Example coverage of new/changed P11–P20 APIs
+
+The example **does** exercise the curated barrel (P13): it imports
+`package:flutter_notification_kit/flutter_notification_kit.dart` throughout
+and now also direct `src/` imports for the hidden implementations
+(`example/lib/main.dart:5-8`, `example/lib/demo_app.dart:8`,
+`example/test/inbox_page_test.dart:5-6`,
+`example/test/notification_demo_page_test.dart:4`) — all 37 example tests
+passing is the proof. It exercises strict `fromJson` (P17) only on the
+happy path: `AppNotification.fromJson` at
+`example/lib/http_notification_remote_data_source.dart:49` parses valid
+backend-shaped maps; no example test feeds a non-String field. It does
+**not** exercise the `copyWith` sentinel (P16): the only example `copyWith`
+calls are `copyWith(isRead: true)` in test fakes
+(`example/test/helpers/fake_notification_repository.dart:50`,
+`example/test/inbox_page_test.dart:313`). Recorded decision:
+example-level tests for P16 clearing / P17 rejection are **intentionally
+out of scope** — both behaviours are package-contract details fully covered
+by package tests (§2), and the demo harness gains nothing from duplicating
+them; revisit only if the example becomes a contract showcase.
+
+### 8. Full test counts (final suite at HEAD, this session)
+
+Counted from the machine reporter (`flutter test --coverage --machine` /
+`flutter test --machine`, `testDone` events, hidden tests excluded):
+
+| Suite | Passed | Failed | Skipped | Total |
+| --- | --- | --- | --- | --- |
+| Package | 171 | 0 | 0 | 171 |
+| Example | 37 | 0 | 0 | 37 |
+
+No code defect was found while gathering this evidence; nothing in this
+addendum records a new finding beyond the known uncovered line in §5.
