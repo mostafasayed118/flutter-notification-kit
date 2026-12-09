@@ -469,3 +469,97 @@ Counted from the machine reporter (`flutter test --coverage --machine` /
 
 No code defect was found while gathering this evidence; nothing in this
 addendum records a new finding beyond the known uncovered line in §5.
+
+## Follow-up addendum (four remaining evidence gaps)
+
+Report-only follow-up on this branch; no code or test change. Report size
+before this follow-up: **29500 bytes / 471 lines**. After (measured after
+the final edit):     35021 bytes /       565 lines.
+
+### F1. Explicit HEAD SHA for the re-run metrics
+
+Command and output (this follow-up session):
+
+```text
+git rev-parse HEAD
+b4a505c4451630b2a91175400239ef58335fa131
+git branch --show-current
+fix/notification-kit-low-items-2026-12-09
+```
+
+Statement of ownership: the **171 passed / 562 of 563** figures were
+measured by the re-run in the corrections session at HEAD
+**`b20170cd34b2ed292fdb73b59cacffdec7bb957f`** (`b20170c`, the Low-fix
+report commit). Current HEAD is `b4a505c4451630b2a91175400239ef58335fa131`
+(the corrections commit). The only commit between the measurement SHA and
+current HEAD is `b20170c..b4a505c`, which touches this report file only
+(`git diff --stat b20170c..b4a505c` → 1 file, this report;
+`git diff --stat b20170c..HEAD -- lib test example/lib example/test` →
+empty). The `lib/` and `test/` trees are therefore byte-identical at the
+measurement SHA and at current HEAD, so the 171 / 562-of-563 figures belong
+to both SHAs' code state; no code changed between measurement and HEAD.
+
+### F2. Line-364 deferral reason (quoted verbatim) and reversal trigger
+
+The exact reason already recorded in §5 above, quoted verbatim:
+
+> "A test for it *was considered* during P18: the fake plugin would need a throwing `getNotificationChannels` path; it was not added because the branch is a one-line swallow with no observable behaviour beyond "init still succeeds", which the matching/differing-channel tests already imply for the non-throwing paths. Recorded here as a known trivial uncovered branch, not a defect; adding the throwing-fake test later would close it."
+
+What would change that decision: (a) the catch gains behaviour beyond the
+swallow (logging, retry, rethrow, or a fallback channel read) — then a
+throwing-fake test becomes mandatory; (b) a coverage gate or review
+requires 100% line coverage — then the throwing-fake test is added even
+without behaviour change; (c) a defect is ever traced to this catch
+(e.g. a platform `getNotificationChannels` failure masking a real init
+problem). Until one of those fires, the deferral stands as recorded.
+
+### F3. Per-item evidence (P11–P20) and example API coverage — actual citations
+
+One concrete shown citation per item (fuller lists in §2 above):
+
+- **P11:** `warning with an error appends it in parentheses`
+  (`test/core/notification_logger_test.dart:30`); also
+  `supports value equality through props`
+  (`test/models/notification_kit_config_test.dart:170`).
+- **P12:** `CHANGELOG.md:7` breaking entry (quoted in full in §2):
+  "Removed unused public surface: `NotificationPermissionStatus.isGranted`, `NotificationLogger.debug`, `GetUnreadCount`, and `NotificationLinkResolver`…"
+- **P13:** `rg -c '^export' lib/flutter_notification_kit.dart` → `17` at HEAD
+  (23 at `afa0f59`, 21 after P12).
+- **P14:** after-line `README.md:420` — "Send a non-empty title when you can. An empty title is coerced to null…"
+- **P15:** `rg -n 'extends NotificationsLoaded' lib test example` → single hit
+  `notifications_state.dart:57` (`NotificationsMarkAsReadFailed`); reverse grep → no output.
+- **P16:** `copyWith clears title, relatedId and payload when passed null`
+  (`test/models/app_notification_test.dart:238`).
+- **P17:** `throws FormatException when title is not a string`
+  (`test/models/app_notification_test.dart:102`), body `:121`, relatedId `:140`.
+- **P18:** dartdoc `local_notification_service.dart:29-33` ("Android channels
+  are created once… the adapter logs a warning… during initialization") +
+  test `warns when an existing channel was created differently` (`:229`).
+- **P19:** `serializes concurrent schedules at the iOS pending limit`
+  (`test/core/local_notification_service_test.dart:731`).
+- **P20:** `does not log the route when it is not absolute`
+  (`test/models/notification_link_test.dart:71`) and
+  `defaults to a noop logger` (`test/core/local_notification_service_test.dart:262`);
+  default diff: `DebugNotificationLogger` (`afa0f59`) → `NoopNotificationLogger` (HEAD `:99`).
+
+**Example APIs — explicit sentence:** The example exercises the curated
+exports (P13; barrel + direct `src/` imports, all 37 example tests passing)
+and strict `fromJson` (P17) only on valid payloads
+(`example/lib/http_notification_remote_data_source.dart:49`), but it does
+**not** exercise the `copyWith` sentinel clearing (P16) or `fromJson`
+rejection (P17), and example tests for those two behaviours are
+**intentionally out of scope** (package-contract details covered by the
+package tests cited above; see §7).
+
+### F4. Test-count meaning (suite names and the three numbers)
+
+- **Package suite** = `flutter test --coverage` run in the repository root
+  (`E:\old_flutter\flutter-notification-kit`, package `flutter_notification_kit`,
+  tests under `test/`). **171 / 0 / 0** means: **171 passed, 0 failed,
+  0 skipped** (total 171), counted from machine-reporter `testDone` events
+  with hidden tests excluded (§8).
+- **Example suite** = `flutter test` run in `example/` (tests under
+  `example/test/`). **37 / 0 / 0** means: **37 passed, 0 failed, 0 skipped**
+  (total 37), counted the same way.
+
+No code defect was found while gathering this evidence.
