@@ -25,6 +25,12 @@ import 'notification_schedule_time.dart';
 /// unit tests.
 abstract interface class LocalNotificationService {
   /// Initializes the plugin, the time zone database and Android channels.
+  ///
+  /// Android channels are created once. Changing channel settings in code
+  /// after a channel id already exists on a device does nothing: use a new
+  /// channel id, or reinstall the app, to apply changed settings. When an
+  /// existing channel differs from the configured one, the adapter logs a
+  /// warning through its [NotificationLogger] during initialization.
   Future<void> initialize();
 
   /// Whether [initialize] completed successfully.
@@ -317,6 +323,7 @@ class FlutterLocalNotificationService implements LocalNotificationService {
     if (android == null) {
       return;
     }
+    await _warnIfExistingChannelsDiffer(android);
     for (final channel in _config.channels) {
       await android.createNotificationChannel(
         AndroidNotificationChannel(
@@ -333,6 +340,49 @@ class FlutterLocalNotificationService implements LocalNotificationService {
         ),
       );
     }
+  }
+
+  Future<void> _warnIfExistingChannelsDiffer(
+    AndroidFlutterLocalNotificationsPlugin android,
+  ) async {
+    final List<AndroidNotificationChannel>? existing;
+    try {
+      existing = await android.getNotificationChannels();
+    } on Exception {
+      return;
+    }
+    if (existing == null || existing.isEmpty) {
+      return;
+    }
+    final byId = <String, AndroidNotificationChannel>{
+      for (final channel in existing) channel.id: channel,
+    };
+    for (final channel in _config.channels) {
+      final current = byId[channel.id];
+      if (current != null && _androidChannelDiffers(channel, current)) {
+        _logger.warning(
+          'Android notification channel "${channel.id}" already exists '
+          'with different settings. Android channels are created once, so '
+          'this configuration will not take effect. Use a new channel id '
+          'or reinstall the app to apply the changed settings.',
+        );
+      }
+    }
+  }
+
+  bool _androidChannelDiffers(
+    NotificationChannelConfig expected,
+    AndroidNotificationChannel actual,
+  ) {
+    return actual.name != expected.name ||
+        (actual.description ?? '') != expected.description ||
+        actual.importance != _mapImportance(expected.importance) ||
+        actual.playSound != expected.playSound ||
+        (expected.playSound &&
+            expected.soundName != null &&
+            actual.sound?.sound != expected.soundName) ||
+        actual.enableVibration != expected.enableVibration ||
+        actual.showBadge != expected.showBadge;
   }
 
   NotificationDetails _detailsFor(

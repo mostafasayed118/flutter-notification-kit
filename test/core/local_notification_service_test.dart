@@ -50,6 +50,7 @@ class _FakePlugin {
   List<Map<String, Object?>> pending = <Map<String, Object?>>[];
   Map<String, Object?>? launchDetails;
   Object? initializeResult = true;
+  List<Object?>? notificationChannels;
   bool? exactAlarmPermission = true;
   Object? zonedScheduleError;
 
@@ -58,6 +59,8 @@ class _FakePlugin {
     switch (call.method) {
       case 'initialize':
         return initializeResult;
+      case 'getNotificationChannels':
+        return notificationChannels;
       case 'pendingNotificationRequests':
         return pending;
       case 'getNotificationAppLaunchDetails':
@@ -176,6 +179,68 @@ void main() {
 
       expect(plugin.count('initialize'), 1);
       expect(plugin.count('createNotificationChannel'), 2);
+    });
+
+    Map<String, Object?> existingChannel({
+      String id = 'orders',
+      String name = 'Orders',
+      String description = 'Order updates',
+      int importance = 4,
+      bool playSound = true,
+      String? sound = 'chime',
+      bool enableVibration = true,
+      bool showBadge = true,
+    }) {
+      return <String, Object?>{
+        'id': id,
+        'name': name,
+        'description': description,
+        'groupId': null,
+        'showBadge': showBadge,
+        'importance': importance,
+        'bypassDnd': false,
+        'playSound': playSound,
+        'soundSource': sound == null ? null : 0,
+        'sound': sound,
+        'enableLights': false,
+        'enableVibration': enableVibration,
+        'vibrationPattern': null,
+        'ledColor': 0,
+        'audioAttributesUsage': 5,
+      };
+    }
+
+    test('warns when an existing channel was created differently', () async {
+      plugin.notificationChannels = <Object?>[
+        existingChannel(name: 'Old orders'),
+      ];
+
+      await service.initialize();
+
+      expect(logger.warnings, hasLength(1));
+      expect(logger.warnings.single, contains('orders'));
+      expect(logger.warnings.single, contains('new channel id'));
+      expect(logger.warnings.single, contains('reinstall'));
+    });
+
+    test('does not warn when existing channels match the config', () async {
+      plugin.notificationChannels = <Object?>[
+        existingChannel(),
+        existingChannel(
+          id: 'alerts',
+          name: 'Alerts',
+          description: '',
+          importance: 5,
+          playSound: false,
+          sound: null,
+          enableVibration: false,
+          showBadge: false,
+        ),
+      ];
+
+      await service.initialize();
+
+      expect(logger.warnings, isEmpty);
     });
 
     test('fails when the plugin refuses to initialize', () async {
