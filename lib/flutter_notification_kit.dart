@@ -1,14 +1,11 @@
 library;
 
-export 'src/core/local_notification_service.dart';
+export 'src/core/local_notification_service.dart' show LocalNotificationService;
 export 'src/core/notification_kit_exception.dart';
 export 'src/core/notification_logger.dart';
-export 'src/core/notification_schedule_policy.dart';
-export 'src/core/notification_schedule_time.dart';
-export 'src/data/datasources/mock_notification_remote_data_source.dart';
-export 'src/data/datasources/notification_local_data_source.dart';
+export 'src/data/datasources/notification_local_data_source.dart'
+    show NotificationLocalDataSource;
 export 'src/data/datasources/notification_remote_data_source.dart';
-export 'src/data/notification_repository_impl.dart';
 export 'src/domain/notification_repository.dart';
 export 'src/domain/usecases/get_notifications.dart';
 export 'src/domain/usecases/mark_as_read.dart';

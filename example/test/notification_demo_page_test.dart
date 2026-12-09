@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_notification_kit/flutter_notification_kit.dart';
+import 'package:flutter_notification_kit/src/data/datasources/mock_notification_remote_data_source.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notification_kit_example/demo_notification_catalog.dart';
 import 'package:notification_kit_example/pages/notification_demo_page.dart';

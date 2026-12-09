@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_notification_kit/flutter_notification_kit.dart';
+import 'package:flutter_notification_kit/src/core/local_notification_service.dart';
+import 'package:flutter_notification_kit/src/core/notification_schedule_policy.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/notification_fixtures.dart';

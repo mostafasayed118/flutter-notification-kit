@@ -1,4 +1,4 @@
-import 'package:flutter_notification_kit/flutter_notification_kit.dart';
+import 'package:flutter_notification_kit/src/core/notification_schedule_policy.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
