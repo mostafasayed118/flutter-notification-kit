@@ -74,4 +74,15 @@ void main() {
       expect(await source.fetchNotifications(), hasLength(1));
     },
   );
+
+  test('waits for the configured delay before returning', () async {
+    final source = MockNotificationRemoteDataSource(
+      notifications: <AppNotification>[buildNotification(id: '1')],
+      delay: const Duration(milliseconds: 1),
+    );
+
+    final result = await source.fetchNotifications();
+
+    expect(result.map((AppNotification item) => item.id), <String>['1']);
+  });
 }

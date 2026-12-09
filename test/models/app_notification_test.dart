@@ -77,6 +77,28 @@ void main() {
       expect(notification.payload, '{"route":"/home"}');
     });
 
+    test('falls back to toString for non-string non-map payloads', () {
+      final numeric = AppNotification.fromJson(<String, Object?>{
+        'id': '1',
+        'title': 'Hello',
+        'body': 'World',
+        'type': 'system',
+        'createdAt': '2026-12-08T09:30:00Z',
+        'payload': 42,
+      });
+      final boolean = AppNotification.fromJson(<String, Object?>{
+        'id': '1',
+        'title': 'Hello',
+        'body': 'World',
+        'type': 'system',
+        'createdAt': '2026-12-08T09:30:00Z',
+        'payload': true,
+      });
+
+      expect(numeric.payload, '42');
+      expect(boolean.payload, 'true');
+    });
+
     test('throws FormatException when id is missing', () {
       expect(
         () => AppNotification.fromJson(<String, Object?>{

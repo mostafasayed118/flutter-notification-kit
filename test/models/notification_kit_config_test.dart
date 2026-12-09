@@ -6,6 +6,7 @@ void main() {
   const promos = NotificationChannelConfig(id: 'promos', name: 'Promotions');
 
   NotificationKitConfig buildConfig({
+    String androidIcon = 'ic_notification',
     List<NotificationChannelConfig> channels =
         const <NotificationChannelConfig>[orders, promos],
     String defaultChannelId = 'orders',
@@ -13,14 +14,15 @@ void main() {
     Map<String, String> channelByType = const <String, String>{
       'promotion': 'promos',
     },
+    Set<String> knownTypes = const <String>{'promotion', 'order_confirmed'},
   }) {
     return NotificationKitConfig(
-      androidIcon: 'ic_notification',
+      androidIcon: androidIcon,
       channels: channels,
       defaultChannelId: defaultChannelId,
       timeZoneName: timeZoneName,
       channelByType: channelByType,
-      knownTypes: const <String>{'promotion', 'order_confirmed'},
+      knownTypes: knownTypes,
     );
   }
 
@@ -106,5 +108,76 @@ void main() {
         throwsStateError,
       );
     });
+
+    test('rejects an empty androidIcon', () {
+      expect(
+        buildConfig(androidIcon: '  ').validate,
+        throwsA(
+          isA<StateError>().having(
+            (StateError error) => error.message,
+            'message',
+            contains('androidIcon is required'),
+          ),
+        ),
+      );
+    });
+
+    test('rejects an empty timeZoneName', () {
+      expect(
+        buildConfig(timeZoneName: '').validate,
+        throwsA(
+          isA<StateError>().having(
+            (StateError error) => error.message,
+            'message',
+            contains('timeZoneName is required'),
+          ),
+        ),
+      );
+    });
+
+    test('rejects a channel with an empty name', () {
+      expect(
+        buildConfig(
+          channels: const <NotificationChannelConfig>[
+            NotificationChannelConfig(id: 'orders', name: '  '),
+          ],
+          channelByType: const <String, String>{},
+        ).validate,
+        throwsA(
+          isA<StateError>().having(
+            (StateError error) => error.message,
+            'message',
+            contains('Channel name is required for orders'),
+          ),
+        ),
+      );
+    });
+
+    test('defaultChannel throws when the default channel is missing', () {
+      expect(
+        () => buildConfig(defaultChannelId: 'missing').defaultChannel,
+        throwsA(
+          isA<StateError>().having(
+            (StateError error) => error.message,
+            'message',
+            contains('Default channel not found: missing'),
+          ),
+        ),
+      );
+    });
+  });
+
+  test('supports value equality through props', () {
+    final first = buildConfig();
+    final same = buildConfig();
+    final otherKnownTypes = buildConfig(
+      knownTypes: const <String>{'promotion'},
+    );
+    final otherIcon = buildConfig(androidIcon: 'ic_other');
+
+    expect(first, same);
+    expect(first.hashCode, same.hashCode);
+    expect(first, isNot(otherKnownTypes));
+    expect(first, isNot(otherIcon));
   });
 }

@@ -32,4 +32,41 @@ void main() {
 
     expect(first, second);
   });
+
+  test('supports value equality for distinct instances', () {
+    final first = NotificationChannelConfig(
+      id: 'orders',
+      name: 'Order updates',
+      description: 'Updates',
+      soundName: 'notification_chime',
+      importance: NotificationImportance.high,
+      playSound: false,
+      enableVibration: false,
+      showBadge: false,
+    );
+    final same = NotificationChannelConfig(
+      id: 'orders',
+      name: 'Order updates',
+      description: 'Updates',
+      soundName: 'notification_chime',
+      importance: NotificationImportance.high,
+      playSound: false,
+      enableVibration: false,
+      showBadge: false,
+    );
+    final different = NotificationChannelConfig(
+      id: 'orders',
+      name: 'Order updates',
+      description: 'Updates',
+      soundName: 'other_sound',
+      importance: NotificationImportance.high,
+      playSound: false,
+      enableVibration: false,
+      showBadge: false,
+    );
+
+    expect(first, same);
+    expect(first.hashCode, same.hashCode);
+    expect(first, isNot(different));
+  });
 }

@@ -99,4 +99,23 @@ void main() {
 
     expect(first, second);
   });
+
+  test('link equality uses the sorted arguments signature', () {
+    final first = NotificationLink(
+      route: '/orders/42',
+      arguments: <String, Object?>{'tab': 'history', 'source': 'push'},
+    );
+    final sameArgumentsDifferentOrder = NotificationLink(
+      route: '/orders/42',
+      arguments: <String, Object?>{'source': 'push', 'tab': 'history'},
+    );
+    final differentArguments = NotificationLink(
+      route: '/orders/42',
+      arguments: <String, Object?>{'source': 'push', 'tab': 'items'},
+    );
+
+    expect(first, sameArgumentsDifferentOrder);
+    expect(first.hashCode, sameArgumentsDifferentOrder.hashCode);
+    expect(first, isNot(differentArguments));
+  });
 }
