@@ -31,7 +31,10 @@ class NotificationLink extends Equatable {
     try {
       decoded = jsonDecode(raw);
     } on FormatException catch (error) {
-      logger?.warning('Notification payload is not valid JSON.', error);
+      logger?.warning(
+        'Notification payload is not valid JSON.',
+        FormatException('Invalid JSON at offset ${error.offset}.'),
+      );
       return null;
     }
 
@@ -46,7 +49,7 @@ class NotificationLink extends Equatable {
       return null;
     }
     if (!route.startsWith('/')) {
-      logger?.warning('Notification route must start with a slash: $route');
+      logger?.warning('Notification route must start with a slash.');
       return null;
     }
 

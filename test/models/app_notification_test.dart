@@ -77,6 +77,86 @@ void main() {
       expect(notification.payload, '{"route":"/home"}');
     });
 
+    test('falls back to toString for non-string non-map payloads', () {
+      final numeric = AppNotification.fromJson(<String, Object?>{
+        'id': '1',
+        'title': 'Hello',
+        'body': 'World',
+        'type': 'system',
+        'createdAt': '2026-12-08T09:30:00Z',
+        'payload': 42,
+      });
+      final boolean = AppNotification.fromJson(<String, Object?>{
+        'id': '1',
+        'title': 'Hello',
+        'body': 'World',
+        'type': 'system',
+        'createdAt': '2026-12-08T09:30:00Z',
+        'payload': true,
+      });
+
+      expect(numeric.payload, '42');
+      expect(boolean.payload, 'true');
+    });
+
+    test('throws FormatException when title is not a string', () {
+      expect(
+        () => AppNotification.fromJson(<String, Object?>{
+          'id': '1',
+          'title': 42,
+          'body': 'World',
+          'type': 'system',
+          'createdAt': '2026-12-08T09:30:00Z',
+        }),
+        throwsA(
+          isA<FormatException>().having(
+            (FormatException error) => error.message,
+            'message',
+            allOf(contains('title'), contains('String')),
+          ),
+        ),
+      );
+    });
+
+    test('throws FormatException when body is not a string', () {
+      expect(
+        () => AppNotification.fromJson(<String, Object?>{
+          'id': '1',
+          'title': 'Hello',
+          'body': 42,
+          'type': 'system',
+          'createdAt': '2026-12-08T09:30:00Z',
+        }),
+        throwsA(
+          isA<FormatException>().having(
+            (FormatException error) => error.message,
+            'message',
+            allOf(contains('body'), contains('String')),
+          ),
+        ),
+      );
+    });
+
+    test('throws FormatException when relatedId is not a string', () {
+      expect(
+        () => AppNotification.fromJson(<String, Object?>{
+          'id': '1',
+          'title': 'Hello',
+          'body': 'World',
+          'type': 'system',
+          'relatedId': true,
+          'createdAt': '2026-12-08T09:30:00Z',
+        }),
+        throwsA(
+          isA<FormatException>().having(
+            (FormatException error) => error.message,
+            'message',
+            allOf(contains('relatedId'), contains('String')),
+          ),
+        ),
+      );
+    });
+
     test('throws FormatException when id is missing', () {
       expect(
         () => AppNotification.fromJson(<String, Object?>{
@@ -153,6 +233,28 @@ void main() {
       expect(updated.id, notification.id);
       expect(updated.title, notification.title);
       expect(updated.createdAt, notification.createdAt);
+    });
+
+    test('copyWith clears title, relatedId and payload when passed null', () {
+      final cleared = notification.copyWith(
+        title: null,
+        relatedId: null,
+        payload: null,
+      );
+
+      expect(cleared.title, isNull);
+      expect(cleared.relatedId, isNull);
+      expect(cleared.payload, isNull);
+      expect(cleared.id, notification.id);
+      expect(cleared.body, notification.body);
+    });
+
+    test('copyWith keeps nullable fields when they are omitted', () {
+      final updated = notification.copyWith(isRead: false);
+
+      expect(updated.title, notification.title);
+      expect(updated.relatedId, notification.relatedId);
+      expect(updated.payload, notification.payload);
     });
   });
 

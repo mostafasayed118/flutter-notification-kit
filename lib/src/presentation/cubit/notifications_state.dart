@@ -29,7 +29,7 @@ final class NotificationsEmpty extends NotificationsState {
 }
 
 /// Notifications are available.
-class NotificationsLoaded extends NotificationsState {
+final class NotificationsLoaded extends NotificationsState {
   /// Creates the loaded state.
   const NotificationsLoaded({
     required this.notifications,

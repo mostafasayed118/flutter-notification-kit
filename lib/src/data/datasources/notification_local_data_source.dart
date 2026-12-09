@@ -41,6 +41,13 @@ class HiveNotificationLocalDataSource implements NotificationLocalDataSource {
   final Box<String> _box;
   final NotificationLogger _logger;
 
+  static Object _redactedJsonError(Object error) {
+    if (error is FormatException && error.source != null) {
+      return FormatException('Invalid cached JSON at offset ${error.offset}.');
+    }
+    return error;
+  }
+
   @override
   Future<List<AppNotification>> readAll() async {
     final raw = _box.get(cacheKey);
@@ -66,7 +73,10 @@ class HiveNotificationLocalDataSource implements NotificationLocalDataSource {
         }
       }
     } catch (error) {
-      _logger.warning('Skipping corrupt notification cache.', error);
+      _logger.warning(
+        'Skipping corrupt notification cache.',
+        _redactedJsonError(error),
+      );
       return <AppNotification>[];
     }
     result.sort(

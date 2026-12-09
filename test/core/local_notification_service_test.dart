@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_notification_kit/flutter_notification_kit.dart';
+import 'package:flutter_notification_kit/src/core/local_notification_service.dart';
+import 'package:flutter_notification_kit/src/core/notification_schedule_policy.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/notification_fixtures.dart';
@@ -48,14 +52,20 @@ class _FakePlugin {
   List<Map<String, Object?>> pending = <Map<String, Object?>>[];
   Map<String, Object?>? launchDetails;
   Object? initializeResult = true;
+  List<Object?>? notificationChannels;
   bool? exactAlarmPermission = true;
   Object? zonedScheduleError;
+  Completer<void>? zonedScheduleGate;
+  Completer<void>? zonedScheduleEntered;
+  int zonedScheduleCount = 0;
 
   Future<Object?> handle(MethodCall call) async {
     calls.add(call);
     switch (call.method) {
       case 'initialize':
         return initializeResult;
+      case 'getNotificationChannels':
+        return notificationChannels;
       case 'pendingNotificationRequests':
         return pending;
       case 'getNotificationAppLaunchDetails':
@@ -64,10 +74,21 @@ class _FakePlugin {
       case 'requestExactAlarmsPermission':
         return exactAlarmPermission;
       case 'zonedSchedule':
+        zonedScheduleCount++;
+        final entered = zonedScheduleEntered;
+        if (entered != null && !entered.isCompleted) {
+          entered.complete();
+        }
+        final gate = zonedScheduleGate;
+        if (gate != null) {
+          await gate.future;
+        }
         final error = zonedScheduleError;
         if (error != null) {
           throw error;
         }
+        final arguments = Map<Object?, Object?>.from(call.arguments as Map);
+        pending.add(<String, Object?>{'id': arguments['id']});
         return null;
       default:
         return null;
@@ -173,6 +194,93 @@ void main() {
       await service.initialize();
 
       expect(plugin.count('initialize'), 1);
+      expect(plugin.count('createNotificationChannel'), 2);
+    });
+
+    Map<String, Object?> existingChannel({
+      String id = 'orders',
+      String name = 'Orders',
+      String description = 'Order updates',
+      int importance = 4,
+      bool playSound = true,
+      String? sound = 'chime',
+      bool enableVibration = true,
+      bool showBadge = true,
+    }) {
+      return <String, Object?>{
+        'id': id,
+        'name': name,
+        'description': description,
+        'groupId': null,
+        'showBadge': showBadge,
+        'importance': importance,
+        'bypassDnd': false,
+        'playSound': playSound,
+        'soundSource': sound == null ? null : 0,
+        'sound': sound,
+        'enableLights': false,
+        'enableVibration': enableVibration,
+        'vibrationPattern': null,
+        'ledColor': 0,
+        'audioAttributesUsage': 5,
+      };
+    }
+
+    test('warns when an existing channel was created differently', () async {
+      plugin.notificationChannels = <Object?>[
+        existingChannel(name: 'Old orders'),
+      ];
+
+      await service.initialize();
+
+      expect(logger.warnings, hasLength(1));
+      expect(logger.warnings.single, contains('orders'));
+      expect(logger.warnings.single, contains('new channel id'));
+      expect(logger.warnings.single, contains('reinstall'));
+    });
+
+    test('does not warn when existing channels match the config', () async {
+      plugin.notificationChannels = <Object?>[
+        existingChannel(),
+        existingChannel(
+          id: 'alerts',
+          name: 'Alerts',
+          description: '',
+          importance: 5,
+          playSound: false,
+          sound: null,
+          enableVibration: false,
+          showBadge: false,
+        ),
+      ];
+
+      await service.initialize();
+
+      expect(logger.warnings, isEmpty);
+    });
+
+    test('defaults to a noop logger', () async {
+      final messages = <String?>[];
+      final originalDebugPrint = debugPrint;
+      debugPrint = (String? message, {int? wrapWidth}) {
+        messages.add(message);
+      };
+      addTearDown(() => debugPrint = originalDebugPrint);
+      plugin.notificationChannels = <Object?>[
+        existingChannel(name: 'Old orders'),
+      ];
+      final quiet = FlutterLocalNotificationService(config: _config);
+      addTearDown(quiet.dispose);
+
+      await quiet.initialize();
+
+      expect(
+        messages.where(
+          (String? message) =>
+              message?.contains('[flutter_notification_kit]') ?? false,
+        ),
+        isEmpty,
+      );
       expect(plugin.count('createNotificationChannel'), 2);
     });
 
@@ -618,6 +726,63 @@ void main() {
         throwsA(isA<NotificationScheduleLimitException>()),
       );
       expect(plugin.lastCall('zonedSchedule'), isNull);
+    });
+
+    test('serializes concurrent schedules at the iOS pending limit', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      FlutterLocalNotificationsPlatform.instance =
+          IOSFlutterLocalNotificationsPlugin();
+      plugin.pending = <Map<String, Object?>>[
+        for (var index = 0; index < 63; index++) <String, Object?>{'id': index},
+      ];
+      final gate = Completer<void>();
+      final entered = Completer<void>();
+      plugin.zonedScheduleGate = gate;
+      plugin.zonedScheduleEntered = entered;
+      await service.initialize();
+
+      Future<String> outcome(Future<void> future) async {
+        try {
+          await future;
+          return 'ok';
+        } catch (error) {
+          return error.runtimeType.toString();
+        }
+      }
+
+      final scheduledAt = DateTime.now().add(const Duration(days: 1));
+      final first = outcome(
+        service.schedule(
+          ScheduledAppNotification(
+            notification: buildNotification(id: 'race-a'),
+            scheduledAt: scheduledAt,
+          ),
+        ),
+      );
+      await entered.future;
+      final second = outcome(
+        service.schedule(
+          ScheduledAppNotification(
+            notification: buildNotification(id: 'race-b'),
+            scheduledAt: scheduledAt,
+          ),
+        ),
+      );
+      for (var index = 0; index < 10; index++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      try {
+        expect(plugin.zonedScheduleCount, 1);
+      } finally {
+        if (!gate.isCompleted) {
+          gate.complete();
+        }
+      }
+
+      expect(await first, 'ok');
+      expect(await second, 'NotificationScheduleLimitException');
+      expect(plugin.pending, hasLength(64));
+      expect(plugin.count('zonedSchedule'), 1);
     });
   });
 

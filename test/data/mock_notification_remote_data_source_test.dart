@@ -1,4 +1,5 @@
 import 'package:flutter_notification_kit/flutter_notification_kit.dart';
+import 'package:flutter_notification_kit/src/data/datasources/mock_notification_remote_data_source.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/notification_fixtures.dart';
@@ -74,4 +75,15 @@ void main() {
       expect(await source.fetchNotifications(), hasLength(1));
     },
   );
+
+  test('waits for the configured delay before returning', () async {
+    final source = MockNotificationRemoteDataSource(
+      notifications: <AppNotification>[buildNotification(id: '1')],
+      delay: const Duration(milliseconds: 1),
+    );
+
+    final result = await source.fetchNotifications();
+
+    expect(result.map((AppNotification item) => item.id), <String>['1']);
+  });
 }

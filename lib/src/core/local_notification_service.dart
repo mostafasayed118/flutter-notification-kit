@@ -25,6 +25,12 @@ import 'notification_schedule_time.dart';
 /// unit tests.
 abstract interface class LocalNotificationService {
   /// Initializes the plugin, the time zone database and Android channels.
+  ///
+  /// Android channels are created once. Changing channel settings in code
+  /// after a channel id already exists on a device does nothing: use a new
+  /// channel id, or reinstall the app, to apply changed settings. When an
+  /// existing channel differs from the configured one, the adapter logs a
+  /// warning through its [NotificationLogger] during initialization.
   Future<void> initialize();
 
   /// Whether [initialize] completed successfully.
@@ -83,10 +89,14 @@ abstract interface class LocalNotificationService {
 /// and leaves the plugin itself to the plugin maintainers.
 class FlutterLocalNotificationService implements LocalNotificationService {
   /// Creates the adapter.
+  ///
+  /// [logger] defaults to [NoopNotificationLogger], like the data and
+  /// presentation defaults. Pass a [DebugNotificationLogger] to see warnings
+  /// such as existing Android channel settings that differ from the config.
   FlutterLocalNotificationService({
     required NotificationKitConfig config,
     FlutterLocalNotificationsPlugin? plugin,
-    NotificationLogger logger = const DebugNotificationLogger(),
+    NotificationLogger logger = const NoopNotificationLogger(),
     NotificationSchedulePolicy? schedulePolicy,
     tz.Location Function(String name) locationResolver = tz.getLocation,
   }) : _config = config,
@@ -106,6 +116,7 @@ class FlutterLocalNotificationService implements LocalNotificationService {
   tz.Location? _location;
   bool _initialized = false;
   bool _disposed = false;
+  Future<void> _scheduleChain = Future<void>.value();
 
   @override
   bool get isInitialized => _initialized;
@@ -188,48 +199,56 @@ class FlutterLocalNotificationService implements LocalNotificationService {
 
     await _requirePermissionGranted('scheduling notifications');
 
-    final pending = await pendingNotificationIds();
-    final isIOS = defaultTargetPlatform == TargetPlatform.iOS;
-    if (!_schedulePolicy.canSchedule(
-      isIOS: isIOS,
-      pendingCount: pending.length,
-    )) {
-      throw NotificationScheduleLimitException(
-        isIOS
-            ? 'iOS keeps at most ${_schedulePolicy.maxPendingIOS} pending '
-                  'notifications. Cancel one before scheduling another.'
-            : 'Android pending alarm limit reached. Cancel one before '
-                  'scheduling another.',
-      );
-    }
-
-    final channel = _config.channelForType(scheduled.notification.type);
-    try {
-      await _plugin.zonedSchedule(
-        id: scheduled.notification.notificationId,
-        title: scheduled.notification.title,
-        body: scheduled.notification.body,
-        scheduledDate: scheduledDate,
-        notificationDetails: _detailsFor(
-          channel,
-          badgeNumber: scheduled.badgeNumber,
-        ),
-        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-        payload: _normalizePayload(scheduled.notification.payload),
-        matchDateTimeComponents: _repeatComponents(scheduled.repeat),
-      );
-    } on PlatformException catch (error) {
-      if (error.code == 'exact_alarms_not_permitted') {
-        throw const NotificationKitException(
-          'Exact alarms are not permitted on this device. Request the exact '
-          'alarm permission before scheduling.',
+    return _enqueueSchedule(() async {
+      final pending = await pendingNotificationIds();
+      final isIOS = defaultTargetPlatform == TargetPlatform.iOS;
+      if (!_schedulePolicy.canSchedule(
+        isIOS: isIOS,
+        pendingCount: pending.length,
+      )) {
+        throw NotificationScheduleLimitException(
+          isIOS
+              ? 'iOS keeps at most ${_schedulePolicy.maxPendingIOS} pending '
+                    'notifications. Cancel one before scheduling another.'
+              : 'Android pending alarm limit reached. Cancel one before '
+                    'scheduling another.',
         );
       }
-      throw NotificationKitException(
-        'Scheduling failed with ${error.code}: '
-        '${error.message ?? 'unknown error'}',
-      );
-    }
+
+      final channel = _config.channelForType(scheduled.notification.type);
+      try {
+        await _plugin.zonedSchedule(
+          id: scheduled.notification.notificationId,
+          title: scheduled.notification.title,
+          body: scheduled.notification.body,
+          scheduledDate: scheduledDate,
+          notificationDetails: _detailsFor(
+            channel,
+            badgeNumber: scheduled.badgeNumber,
+          ),
+          androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+          payload: _normalizePayload(scheduled.notification.payload),
+          matchDateTimeComponents: _repeatComponents(scheduled.repeat),
+        );
+      } on PlatformException catch (error) {
+        if (error.code == 'exact_alarms_not_permitted') {
+          throw const NotificationKitException(
+            'Exact alarms are not permitted on this device. Request the exact '
+            'alarm permission before scheduling.',
+          );
+        }
+        throw NotificationKitException(
+          'Scheduling failed with ${error.code}: '
+          '${error.message ?? 'unknown error'}',
+        );
+      }
+    });
+  }
+
+  Future<void> _enqueueSchedule(Future<void> Function() task) {
+    final run = _scheduleChain.then((_) => task());
+    _scheduleChain = run.then((_) {}, onError: (_) {});
+    return run;
   }
 
   @override
@@ -317,6 +336,7 @@ class FlutterLocalNotificationService implements LocalNotificationService {
     if (android == null) {
       return;
     }
+    await _warnIfExistingChannelsDiffer(android);
     for (final channel in _config.channels) {
       await android.createNotificationChannel(
         AndroidNotificationChannel(
@@ -333,6 +353,49 @@ class FlutterLocalNotificationService implements LocalNotificationService {
         ),
       );
     }
+  }
+
+  Future<void> _warnIfExistingChannelsDiffer(
+    AndroidFlutterLocalNotificationsPlugin android,
+  ) async {
+    final List<AndroidNotificationChannel>? existing;
+    try {
+      existing = await android.getNotificationChannels();
+    } on Exception {
+      return;
+    }
+    if (existing == null || existing.isEmpty) {
+      return;
+    }
+    final byId = <String, AndroidNotificationChannel>{
+      for (final channel in existing) channel.id: channel,
+    };
+    for (final channel in _config.channels) {
+      final current = byId[channel.id];
+      if (current != null && _androidChannelDiffers(channel, current)) {
+        _logger.warning(
+          'Android notification channel "${channel.id}" already exists '
+          'with different settings. Android channels are created once, so '
+          'this configuration will not take effect. Use a new channel id '
+          'or reinstall the app to apply the changed settings.',
+        );
+      }
+    }
+  }
+
+  bool _androidChannelDiffers(
+    NotificationChannelConfig expected,
+    AndroidNotificationChannel actual,
+  ) {
+    return actual.name != expected.name ||
+        (actual.description ?? '') != expected.description ||
+        actual.importance != _mapImportance(expected.importance) ||
+        actual.playSound != expected.playSound ||
+        (expected.playSound &&
+            expected.soundName != null &&
+            actual.sound?.sound != expected.soundName) ||
+        actual.enableVibration != expected.enableVibration ||
+        actual.showBadge != expected.showBadge;
   }
 
   NotificationDetails _detailsFor(

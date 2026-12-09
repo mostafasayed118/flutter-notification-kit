@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:equatable/equatable.dart';
 
+const Object _undefined = Object();
+
 /// A notification that can be cached, listed and displayed by a Flutter app.
 class AppNotification extends Equatable {
   /// Creates an [AppNotification].
@@ -43,16 +45,16 @@ class AppNotification extends Equatable {
       );
     }
 
-    final title = json['title'];
-    final body = json['body'];
-    final relatedId = json['relatedId'];
+    final title = _optionalStringField(json, 'title');
+    final body = _optionalStringField(json, 'body');
+    final relatedId = _optionalStringField(json, 'relatedId');
 
     return AppNotification(
       id: id.toString(),
-      title: title is String ? title : null,
-      body: body is String ? body : '',
+      title: title,
+      body: body ?? '',
       type: type,
-      relatedId: relatedId?.toString(),
+      relatedId: relatedId,
       isRead: json['isRead'] == true,
       createdAt: createdAt,
       payload: _encodePayload(json['payload']),
@@ -107,25 +109,32 @@ class AppNotification extends Equatable {
   };
 
   /// Returns a copy with the provided fields replaced.
+  ///
+  /// Pass null explicitly for [title], [relatedId] or [payload] to clear
+  /// them; omit a parameter to keep the current value.
   AppNotification copyWith({
     String? id,
-    String? title,
+    Object? title = _undefined,
     String? body,
     String? type,
-    String? relatedId,
+    Object? relatedId = _undefined,
     bool? isRead,
     DateTime? createdAt,
-    String? payload,
+    Object? payload = _undefined,
   }) {
     return AppNotification(
       id: id ?? this.id,
-      title: title ?? this.title,
+      title: identical(title, _undefined) ? this.title : title as String?,
       body: body ?? this.body,
       type: type ?? this.type,
-      relatedId: relatedId ?? this.relatedId,
+      relatedId: identical(relatedId, _undefined)
+          ? this.relatedId
+          : relatedId as String?,
       isRead: isRead ?? this.isRead,
       createdAt: createdAt ?? this.createdAt,
-      payload: payload ?? this.payload,
+      payload: identical(payload, _undefined)
+          ? this.payload
+          : payload as String?,
     );
   }
 
@@ -140,6 +149,17 @@ class AppNotification extends Equatable {
     createdAt,
     payload,
   ];
+
+  static String? _optionalStringField(Map<String, Object?> json, String field) {
+    final value = json[field];
+    if (value == null) {
+      return null;
+    }
+    if (value is String) {
+      return value;
+    }
+    throw FormatException('AppNotification.$field must be a String.');
+  }
 
   static String? _encodePayload(Object? value) {
     if (value == null) {

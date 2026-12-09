@@ -32,8 +32,8 @@ class NotificationKitConfig extends Equatable {
   /// Types the application knows how to render and link.
   ///
   /// Informational only: the kit does not filter or drop notifications
-  /// based on this set. Pass it to a NotificationLinkResolver, or read it
-  /// in application code, when deciding whether a type is known.
+  /// based on this set. Read it in application code when deciding whether
+  /// a type is known.
   final Set<String> knownTypes;
 
   /// The configured default channel.

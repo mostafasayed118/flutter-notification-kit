@@ -1,8 +1,11 @@
+// ignore_for_file: implementation_imports
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_notification_kit/flutter_notification_kit.dart';
+import 'package:flutter_notification_kit/src/data/datasources/mock_notification_remote_data_source.dart';
 
 import 'demo_notification_catalog.dart';
 import 'pages/inbox_page.dart';

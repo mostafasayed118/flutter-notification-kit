@@ -73,10 +73,16 @@ const config = NotificationKitConfig(
 );
 ```
 
-`channels` are created on Android during `initialize()`. `channelByType` picks
-a channel per notification type and falls back to `defaultChannelId`.
-`knownTypes` controls which types may open a link. Keep channel ids stable
-across releases because Android treats a new id as a new user visible channel.
+`channels` are created on Android during `initialize()`. Android creates each
+channel once: changing a channel's settings in code after its id already
+exists on a device does nothing. Ship a new channel id, or reinstall the app,
+to apply changed channel settings. During initialization the adapter compares
+existing Android channels with the configured ones and logs a warning through
+its `NotificationLogger` when a channel id already exists with different
+settings. `channelByType` picks a channel per notification type and falls
+back to `defaultChannelId`. `knownTypes` controls which types may open a
+link. Keep channel ids stable across releases because Android treats a new
+id as a new user visible channel.
 
 `timeZoneName` must be an IANA name such as `Africa/Cairo`. `validate()` rejects
 malformed names and unknown IANA regions, and initialization wraps an unknown
@@ -94,7 +100,10 @@ await service.initialize();
 
 Initialization loads the time zone database, configures the platform plugin,
 and creates the Android channels. It does not prompt for permission. The
-adapter is idempotent, so calling it twice is safe.
+adapter is idempotent, so calling it twice is safe. The service logger
+defaults to `NoopNotificationLogger`, like the data and presentation
+defaults; pass `DebugNotificationLogger()` to see warnings, including the
+existing-channel mismatch warning described above.
 
 ### 3. Ask for permission at the right moment
 
@@ -407,7 +416,8 @@ The example app shows the full setup for four chimes.
 | Notification id collisions | The platform id is a 31 bit FNV-1a hash, so two different backend ids can map to the same platform id. A collision makes one notification replace the other. Show two records with different ids to keep both. |
 | DST transitions | Wall clock times are resolved in the configured IANA zone. A local time that does not exist or occurs twice when DST changes is normalized by the timezone database; verify reminders that land in that window. |
 | Service lifetime | The application owns one service instance. Call `dispose()` at shutdown; it closes the links stream and the service cannot be reused. |
-| Backend title contract | The backend must send a non-empty title. The kit keeps empty titles in the cache so rows still render, but Android and iOS display a blank title. |
+| Android notification channels | Created once per channel id. Changed channel settings have no effect on an existing id; use a new channel id or reinstall the app. Initialization warns through the logger when an existing channel differs from the config. |
+| Backend title contract | Send a non-empty title when you can. An empty title is coerced to null: the plugin receives a null title, and list rows should fall back to a per-type display title (the example inbox does). |
 
 Scheduling is exact-only: the kit schedules with an exact alarm and has no
 inexact fallback. If an exact alarm cannot be granted — for example the user
