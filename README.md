@@ -407,7 +407,7 @@ The example app shows the full setup for four chimes.
 | Notification id collisions | The platform id is a 31 bit FNV-1a hash, so two different backend ids can map to the same platform id. A collision makes one notification replace the other. Show two records with different ids to keep both. |
 | DST transitions | Wall clock times are resolved in the configured IANA zone. A local time that does not exist or occurs twice when DST changes is normalized by the timezone database; verify reminders that land in that window. |
 | Service lifetime | The application owns one service instance. Call `dispose()` at shutdown; it closes the links stream and the service cannot be reused. |
-| Backend title contract | The backend must send a non-empty title. The kit keeps empty titles in the cache so rows still render, but Android and iOS display a blank title. |
+| Backend title contract | Send a non-empty title when you can. An empty title is coerced to null: the plugin receives a null title, and list rows should fall back to a per-type display title (the example inbox does). |
 
 Scheduling is exact-only: the kit schedules with an exact alarm and has no
 inexact fallback. If an exact alarm cannot be granted — for example the user
