@@ -176,6 +176,28 @@ void main() {
       expect(updated.title, notification.title);
       expect(updated.createdAt, notification.createdAt);
     });
+
+    test('copyWith clears title, relatedId and payload when passed null', () {
+      final cleared = notification.copyWith(
+        title: null,
+        relatedId: null,
+        payload: null,
+      );
+
+      expect(cleared.title, isNull);
+      expect(cleared.relatedId, isNull);
+      expect(cleared.payload, isNull);
+      expect(cleared.id, notification.id);
+      expect(cleared.body, notification.body);
+    });
+
+    test('copyWith keeps nullable fields when they are omitted', () {
+      final updated = notification.copyWith(isRead: false);
+
+      expect(updated.title, notification.title);
+      expect(updated.relatedId, notification.relatedId);
+      expect(updated.payload, notification.payload);
+    });
   });
 
   group('AppNotification.notificationId', () {
