@@ -563,3 +563,132 @@ package tests cited above; see §7).
   (total 37), counted the same way.
 
 No code defect was found while gathering this evidence.
+
+## Final-evidence section (pasted raw outputs, self-verifying)
+
+Report-only evidence-paste follow-up; no code or test change. Report size
+before this section: **35021 bytes / 565 lines**. After (measured after
+the final edit):     42598 bytes /       694 lines. Line numbers below refer
+to this file's state at HEAD `d10ff2a` (before this section was appended);
+the pasted blocks are the evidence, so they remain checkable regardless of
+later line shifts.
+
+### E1. Commit chain (raw outputs)
+
+```text
+$ git log --oneline b20170c..b4a505c
+b4a505c docs: add low items fix report corrections evidence
+
+$ git diff --stat b20170c..b4a505c -- lib test
+(no output — empty)
+
+$ git diff --stat b20170c..b4a505c
+ ...fication-kit-low-items-fix-report-2026-12-09.md | 256 ++++++++++++++++++++-
+ 1 file changed, 247 insertions(+), 9 deletions(-)
+```
+
+Exactly one commit sits between `b20170c` and `b4a505c`, it touches this
+report file only in the full diff, and the `lib test` diff is empty —
+the docs-only claim, shown rather than asserted.
+
+### E2. Direct parent (raw output)
+
+```text
+$ git log --oneline -2 b4a505c
+b4a505c docs: add low items fix report corrections evidence
+b20170c docs: add notification kit low items fix report 2026-12-09
+```
+
+`b20170c` is the direct parent of `b4a505c`; no intermediate commit exists
+that could have touched code between them.
+
+### E3. Line-364 quote, with surrounding report lines (verbatim checkable)
+
+The source line (`lib/src/core/local_notification_service.dart:364`):
+`    } on Exception {`
+
+The deferral reason as recorded in §5 (this file, lines 411-419 at
+`d10ff2a`), pasted verbatim:
+
+> It is intentionally defensive: the P18 warning check must never block or
+> fail `initialize()` if reading existing channels throws, so the failure is
+> swallowed and init proceeds. A test for it *was considered* during P18: the
+> fake plugin would need a throwing `getNotificationChannels` path; it was
+> not added because the branch is a one-line swallow with no observable
+> behaviour beyond "init still succeeds", which the matching/differing-channel
+> tests already imply for the non-throwing paths. Recorded here as a known
+> trivial uncovered branch, not a defect; adding the throwing-fake test later
+> would close it.
+
+Reversal triggers (this file, F2, lines 508-514 at `d10ff2a`), pasted
+verbatim in substance: "(a) the catch gains behaviour beyond the swallow
+(logging, retry, rethrow, or a fallback channel read) — then a
+throwing-fake test becomes mandatory; (b) a coverage gate or review
+requires 100% line coverage — then the throwing-fake test is added even
+without behaviour change; (c) a defect is ever traced to this catch
+(e.g. a platform `getNotificationChannels` failure masking a real init
+problem). Until one of those fires, the deferral stands as recorded."
+
+### E4. Citation list — all 11 items with report line numbers
+
+Report line = line in this file at `d10ff2a` where the concrete citation
+appears (§2 unless noted):
+
+| # | Item | Report line | Citation shown there |
+| --- | --- | --- | --- |
+| 1 | P11 | 314 | `warning without an error omits the suffix`, `warning with an error appends it in parentheses`, `discards warning messages` (`test/core/notification_logger_test.dart:22,30,40`) |
+| 2 | P12 | 326 | `CHANGELOG.md:5-8` breaking entry quoted verbatim (entry at `:7`) |
+| 3 | P13 | 332 | export counts 23 (`afa0f59`) → 21 (after P12) → 17 (`rg -c '^export'`) |
+| 4 | P14 | 337 | before `afa0f59:README.md:410` vs after `README.md:420`, both quoted |
+| 5 | P15 | 341 | `rg -n 'extends NotificationsLoaded' …` single hit `notifications_state.dart:57`; reverse grep no output |
+| 6 | P16 | 345 | `copyWith clears title, relatedId and payload when passed null` (`test/models/app_notification_test.dart:238`) |
+| 7 | P17 | 348 | `throws FormatException when title is not a string` (`:102`), body `:121`, relatedId `:140` |
+| 8 | P18 | 353 | README `:76-82`, limits row `:419`, dartdoc `local_notification_service.dart:29-33` quoted; warning possible via `getNotificationChannels()` `:363` |
+| 9 | P19 | 365 | `serializes concurrent schedules at the iOS pending limit` (`test/core/local_notification_service_test.dart:731`) |
+| 10 | P20 | 370 | logger diff `DebugNotificationLogger` (`afa0f59`) → `NoopNotificationLogger` (HEAD `:99`); tests at `notification_link_test.dart:71,87`, `local_notification_service_test.dart:262` |
+| 11 | Example APIs | 545 | Explicit sentence: "The example exercises the curated exports (P13…) and strict `fromJson` (P17) only on valid payloads…, but it does **not** exercise the `copyWith` sentinel clearing (P16) or `fromJson` rejection (P17), and example tests for those two behaviours are **intentionally out of scope**…" (also §7, line 439) |
+
+### E5. Suite meanings, with report line numbers
+
+- **Package suite** (`flutter test --coverage`, repo root): numbers table at
+  lines 465-468 ("171 passed, 0 failed, 0 skipped" per the column order
+  Passed | Failed | Skipped | Total, heading line 460); meanings spelled
+  out at lines 556-560 (F4): "**171 / 0 / 0** means: **171 passed, 0 failed, 0 skipped** (total 171)".
+- **Example suite** (`flutter test` in `example/`): same table lines
+  465-468; meanings spelled out at lines 561-563 (F4): "**37 / 0 / 0** means: **37 passed, 0 failed, 0 skipped** (total 37)".
+
+### E6. Report-size baseline (which commit, with wc output)
+
+The 29,500-byte / 471-line baseline refers to commit
+**`b4a505c4451630b2a91175400239ef58335fa131`** (the corrections commit; the
+size was recorded when that commit's tree was the working state before the
+F1–F4 follow-up). Raw `wc` output (Git's `wc.exe`), path named
+`docs/internal/notification-kit-low-items-fix-report-2026-12-09.md`:
+
+```text
+# at b4a505c (detached worktree at that commit):
+$ wc -c docs/internal/notification-kit-low-items-fix-report-2026-12-09.md
+29500 docs/internal/notification-kit-low-items-fix-report-2026-12-09.md
+$ wc -l docs/internal/notification-kit-low-items-fix-report-2026-12-09.md
+471 docs/internal/notification-kit-low-items-fix-report-2026-12-09.md
+
+# at current state before this section (HEAD d10ff2a tree):
+$ wc -c docs/internal/notification-kit-low-items-fix-report-2026-12-09.md
+35021 docs/internal/notification-kit-low-items-fix-report-2026-12-09.md
+$ wc -l docs/internal/notification-kit-low-items-fix-report-2026-12-09.md
+565 docs/internal/notification-kit-low-items-fix-report-2026-12-09.md
+```
+
+### E7. Gap-to-commit mapping
+
+| Gap | Closed by commit |
+| --- | --- |
+| Original report with P11–P20 results (no addendum yet) | `b20170c` — "docs: add notification kit low items fix report 2026-12-09" |
+| Corrections 1–8 (coverage diff, per-item evidence, device reword, SHA mapping, uncovered line, analyze/format, example APIs, full counts) | `b4a505c` — "docs: add low items fix report corrections evidence" |
+| F1 — explicit HEAD SHA for re-run metrics | `d10ff2a` — "docs: close low items report evidence gaps F1-F4" |
+| F2 — line-364 deferral reason verbatim + reversal triggers | `d10ff2a` (same commit) |
+| F3 — per-item citations + example-APIs sentence shown | `d10ff2a` (same commit) |
+| F4 — suite names and passed/failed/skipped meanings | `d10ff2a` (same commit) |
+| E1–E7 — this pasted-evidence section (raw outputs in-file) | the commit adding this section (report-only; see `git log --oneline -1` at read time) |
+
+No code defect was found while gathering this evidence.
