@@ -100,7 +100,10 @@ await service.initialize();
 
 Initialization loads the time zone database, configures the platform plugin,
 and creates the Android channels. It does not prompt for permission. The
-adapter is idempotent, so calling it twice is safe.
+adapter is idempotent, so calling it twice is safe. The service logger
+defaults to `NoopNotificationLogger`, like the data and presentation
+defaults; pass `DebugNotificationLogger()` to see warnings, including the
+existing-channel mismatch warning described above.
 
 ### 3. Ask for permission at the right moment
 

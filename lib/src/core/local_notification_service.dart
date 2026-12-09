@@ -89,10 +89,14 @@ abstract interface class LocalNotificationService {
 /// and leaves the plugin itself to the plugin maintainers.
 class FlutterLocalNotificationService implements LocalNotificationService {
   /// Creates the adapter.
+  ///
+  /// [logger] defaults to [NoopNotificationLogger], like the data and
+  /// presentation defaults. Pass a [DebugNotificationLogger] to see warnings
+  /// such as existing Android channel settings that differ from the config.
   FlutterLocalNotificationService({
     required NotificationKitConfig config,
     FlutterLocalNotificationsPlugin? plugin,
-    NotificationLogger logger = const DebugNotificationLogger(),
+    NotificationLogger logger = const NoopNotificationLogger(),
     NotificationSchedulePolicy? schedulePolicy,
     tz.Location Function(String name) locationResolver = tz.getLocation,
   }) : _config = config,

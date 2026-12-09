@@ -259,6 +259,31 @@ void main() {
       expect(logger.warnings, isEmpty);
     });
 
+    test('defaults to a noop logger', () async {
+      final messages = <String?>[];
+      final originalDebugPrint = debugPrint;
+      debugPrint = (String? message, {int? wrapWidth}) {
+        messages.add(message);
+      };
+      addTearDown(() => debugPrint = originalDebugPrint);
+      plugin.notificationChannels = <Object?>[
+        existingChannel(name: 'Old orders'),
+      ];
+      final quiet = FlutterLocalNotificationService(config: _config);
+      addTearDown(quiet.dispose);
+
+      await quiet.initialize();
+
+      expect(
+        messages.where(
+          (String? message) =>
+              message?.contains('[flutter_notification_kit]') ?? false,
+        ),
+        isEmpty,
+      );
+      expect(plugin.count('createNotificationChannel'), 2);
+    });
+
     test('fails when the plugin refuses to initialize', () async {
       plugin.initializeResult = false;
 

@@ -3,6 +3,15 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/test_notification_logger.dart';
 
+class _CapturingLogger implements NotificationLogger {
+  final List<String> output = <String>[];
+
+  @override
+  void warning(String message, [Object? error]) {
+    output.add(error == null ? message : '$message ($error)');
+  }
+}
+
 void main() {
   group('NotificationLink.tryParse', () {
     test('returns null for null, empty and whitespace payloads', () {
@@ -57,6 +66,37 @@ void main() {
         isNull,
       );
       expect(logger.warnings, hasLength(1));
+    });
+
+    test('does not log the route when it is not absolute', () {
+      final logger = _CapturingLogger();
+
+      expect(
+        NotificationLink.tryParse(
+          '{"route":"orders/secret-route-token",'
+          '"type":"secret-type-token"}',
+          logger: logger,
+        ),
+        isNull,
+      );
+
+      expect(logger.output.join('\n'), isNot(contains('secret-route-token')));
+      expect(logger.output.join('\n'), isNot(contains('secret-type-token')));
+    });
+
+    test('does not log payload contents when JSON is invalid', () {
+      final logger = _CapturingLogger();
+
+      expect(
+        NotificationLink.tryParse(
+          '{"route":"/secret-route-token","type":"secret-type-token",',
+          logger: logger,
+        ),
+        isNull,
+      );
+
+      expect(logger.output.join('\n'), isNot(contains('secret-route-token')));
+      expect(logger.output.join('\n'), isNot(contains('secret-type-token')));
     });
 
     test('returns null and warns for invalid JSON', () {
