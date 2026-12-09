@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -53,6 +55,9 @@ class _FakePlugin {
   List<Object?>? notificationChannels;
   bool? exactAlarmPermission = true;
   Object? zonedScheduleError;
+  Completer<void>? zonedScheduleGate;
+  Completer<void>? zonedScheduleEntered;
+  int zonedScheduleCount = 0;
 
   Future<Object?> handle(MethodCall call) async {
     calls.add(call);
@@ -69,10 +74,21 @@ class _FakePlugin {
       case 'requestExactAlarmsPermission':
         return exactAlarmPermission;
       case 'zonedSchedule':
+        zonedScheduleCount++;
+        final entered = zonedScheduleEntered;
+        if (entered != null && !entered.isCompleted) {
+          entered.complete();
+        }
+        final gate = zonedScheduleGate;
+        if (gate != null) {
+          await gate.future;
+        }
         final error = zonedScheduleError;
         if (error != null) {
           throw error;
         }
+        final arguments = Map<Object?, Object?>.from(call.arguments as Map);
+        pending.add(<String, Object?>{'id': arguments['id']});
         return null;
       default:
         return null;
@@ -685,6 +701,63 @@ void main() {
         throwsA(isA<NotificationScheduleLimitException>()),
       );
       expect(plugin.lastCall('zonedSchedule'), isNull);
+    });
+
+    test('serializes concurrent schedules at the iOS pending limit', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      FlutterLocalNotificationsPlatform.instance =
+          IOSFlutterLocalNotificationsPlugin();
+      plugin.pending = <Map<String, Object?>>[
+        for (var index = 0; index < 63; index++) <String, Object?>{'id': index},
+      ];
+      final gate = Completer<void>();
+      final entered = Completer<void>();
+      plugin.zonedScheduleGate = gate;
+      plugin.zonedScheduleEntered = entered;
+      await service.initialize();
+
+      Future<String> outcome(Future<void> future) async {
+        try {
+          await future;
+          return 'ok';
+        } catch (error) {
+          return error.runtimeType.toString();
+        }
+      }
+
+      final scheduledAt = DateTime.now().add(const Duration(days: 1));
+      final first = outcome(
+        service.schedule(
+          ScheduledAppNotification(
+            notification: buildNotification(id: 'race-a'),
+            scheduledAt: scheduledAt,
+          ),
+        ),
+      );
+      await entered.future;
+      final second = outcome(
+        service.schedule(
+          ScheduledAppNotification(
+            notification: buildNotification(id: 'race-b'),
+            scheduledAt: scheduledAt,
+          ),
+        ),
+      );
+      for (var index = 0; index < 10; index++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      try {
+        expect(plugin.zonedScheduleCount, 1);
+      } finally {
+        if (!gate.isCompleted) {
+          gate.complete();
+        }
+      }
+
+      expect(await first, 'ok');
+      expect(await second, 'NotificationScheduleLimitException');
+      expect(plugin.pending, hasLength(64));
+      expect(plugin.count('zonedSchedule'), 1);
     });
   });
 

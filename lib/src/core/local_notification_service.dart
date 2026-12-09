@@ -112,6 +112,7 @@ class FlutterLocalNotificationService implements LocalNotificationService {
   tz.Location? _location;
   bool _initialized = false;
   bool _disposed = false;
+  Future<void> _scheduleChain = Future<void>.value();
 
   @override
   bool get isInitialized => _initialized;
@@ -194,48 +195,56 @@ class FlutterLocalNotificationService implements LocalNotificationService {
 
     await _requirePermissionGranted('scheduling notifications');
 
-    final pending = await pendingNotificationIds();
-    final isIOS = defaultTargetPlatform == TargetPlatform.iOS;
-    if (!_schedulePolicy.canSchedule(
-      isIOS: isIOS,
-      pendingCount: pending.length,
-    )) {
-      throw NotificationScheduleLimitException(
-        isIOS
-            ? 'iOS keeps at most ${_schedulePolicy.maxPendingIOS} pending '
-                  'notifications. Cancel one before scheduling another.'
-            : 'Android pending alarm limit reached. Cancel one before '
-                  'scheduling another.',
-      );
-    }
-
-    final channel = _config.channelForType(scheduled.notification.type);
-    try {
-      await _plugin.zonedSchedule(
-        id: scheduled.notification.notificationId,
-        title: scheduled.notification.title,
-        body: scheduled.notification.body,
-        scheduledDate: scheduledDate,
-        notificationDetails: _detailsFor(
-          channel,
-          badgeNumber: scheduled.badgeNumber,
-        ),
-        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-        payload: _normalizePayload(scheduled.notification.payload),
-        matchDateTimeComponents: _repeatComponents(scheduled.repeat),
-      );
-    } on PlatformException catch (error) {
-      if (error.code == 'exact_alarms_not_permitted') {
-        throw const NotificationKitException(
-          'Exact alarms are not permitted on this device. Request the exact '
-          'alarm permission before scheduling.',
+    return _enqueueSchedule(() async {
+      final pending = await pendingNotificationIds();
+      final isIOS = defaultTargetPlatform == TargetPlatform.iOS;
+      if (!_schedulePolicy.canSchedule(
+        isIOS: isIOS,
+        pendingCount: pending.length,
+      )) {
+        throw NotificationScheduleLimitException(
+          isIOS
+              ? 'iOS keeps at most ${_schedulePolicy.maxPendingIOS} pending '
+                    'notifications. Cancel one before scheduling another.'
+              : 'Android pending alarm limit reached. Cancel one before '
+                    'scheduling another.',
         );
       }
-      throw NotificationKitException(
-        'Scheduling failed with ${error.code}: '
-        '${error.message ?? 'unknown error'}',
-      );
-    }
+
+      final channel = _config.channelForType(scheduled.notification.type);
+      try {
+        await _plugin.zonedSchedule(
+          id: scheduled.notification.notificationId,
+          title: scheduled.notification.title,
+          body: scheduled.notification.body,
+          scheduledDate: scheduledDate,
+          notificationDetails: _detailsFor(
+            channel,
+            badgeNumber: scheduled.badgeNumber,
+          ),
+          androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+          payload: _normalizePayload(scheduled.notification.payload),
+          matchDateTimeComponents: _repeatComponents(scheduled.repeat),
+        );
+      } on PlatformException catch (error) {
+        if (error.code == 'exact_alarms_not_permitted') {
+          throw const NotificationKitException(
+            'Exact alarms are not permitted on this device. Request the exact '
+            'alarm permission before scheduling.',
+          );
+        }
+        throw NotificationKitException(
+          'Scheduling failed with ${error.code}: '
+          '${error.message ?? 'unknown error'}',
+        );
+      }
+    });
+  }
+
+  Future<void> _enqueueSchedule(Future<void> Function() task) {
+    final run = _scheduleChain.then((_) => task());
+    _scheduleChain = run.then((_) {}, onError: (_) {});
+    return run;
   }
 
   @override
