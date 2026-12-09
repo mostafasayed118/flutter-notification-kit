@@ -689,6 +689,77 @@ $ wc -l docs/internal/notification-kit-low-items-fix-report-2026-12-09.md
 | F2 — line-364 deferral reason verbatim + reversal triggers | `d10ff2a` (same commit) |
 | F3 — per-item citations + example-APIs sentence shown | `d10ff2a` (same commit) |
 | F4 — suite names and passed/failed/skipped meanings | `d10ff2a` (same commit) |
-| E1–E7 — this pasted-evidence section (raw outputs in-file) | the commit adding this section (report-only; see `git log --oneline -1` at read time) |
+| E1–E7 — this pasted-evidence section (raw outputs in-file) | `f012a25` — "docs: paste raw evidence outputs into low items report" (see C2 below) |
+
+No code defect was found while gathering this evidence.
+
+## Closing-evidence section (final verification gates, pasted raw output)
+
+Report-only closing check; no code or test change. Report size before this
+section: **42598 bytes / 694 lines**. After (measured after the final
+edit):     45315 bytes /       765 lines.
+
+### C1. Literal parent of `b4a505c` (raw output)
+
+```text
+$ git cat-file -p b4a505c
+tree e6add08daf710988d0d33b0c29b2d776cd13ce41
+parent b20170cd34b2ed292fdb73b59cacffdec7bb957f
+author Mustafa Sayed <mustafa_620125@oi.edu.eg> 1796825391 +0200
+committer Mustafa Sayed <mustafa_620125@oi.edu.eg> 1796825391 +0200
+
+docs: add low items fix report corrections evidence
+
+$ git log --format=%P -1 b4a505c
+b20170cd34b2ed292fdb73b59cacffdec7bb957f
+```
+
+The literal `parent` line of `b4a505c` is
+`b20170cd34b2ed292fdb73b59cacffdec7bb957f` (`b20170c`) — the chain link
+itself, not a log listing.
+
+### C2. `f012a25` is docs-only; parent and chain position (raw output)
+
+```text
+$ git show --name-only f012a25
+commit f012a25b801980a4881402c9d9a94950f02d729e
+Author: Mustafa Sayed <mustafa_620125@oi.edu.eg>
+Date:   Wed Dec 9 16:26:17 2026 +0200
+
+    docs: paste raw evidence outputs into low items report
+
+docs/internal/notification-kit-low-items-fix-report-2026-12-09.md
+
+$ git log --format=%P -1 f012a25
+d10ff2a9d71f679da73fc179382f05e785d89bcb
+$ git rev-parse f012a25^
+d10ff2a9d71f679da73fc179382f05e785d89bcb
+
+$ git log --oneline b20170c..HEAD
+f012a25 docs: paste raw evidence outputs into low items report
+d10ff2a docs: close low items report evidence gaps F1-F4
+b4a505c docs: add low items fix report corrections evidence
+```
+
+`git show --name-only f012a25` lists exactly one path, this report file —
+docs-only. The parent SHA of `f012a25` is
+`d10ff2a9d71f679da73fc179382f05e785d89bcb` (`d10ff2a`), so `d10ff2a` sits
+between `b4a505c` and `f012a25` and the full chain spans
+`b20170c → b4a505c → d10ff2a → f012a25` (three commits after `b20170c`,
+all report-only by the name-only listings of each).
+
+### C3. Final size at `f012a25` (raw `wc` output)
+
+```text
+$ wc -c docs/internal/notification-kit-low-items-fix-report-2026-12-09.md
+42598 docs/internal/notification-kit-low-items-fix-report-2026-12-09.md
+$ wc -l docs/internal/notification-kit-low-items-fix-report-2026-12-09.md
+694 docs/internal/notification-kit-low-items-fix-report-2026-12-09.md
+```
+
+Run at HEAD `f012a25b801980a4881402c9d9a94950f02d729e` (`git rev-parse HEAD`
+in the same session), confirming **42598 bytes / 694 lines** for
+`docs/internal/notification-kit-low-items-fix-report-2026-12-09.md` at
+`f012a25` — before this closing section was appended.
 
 No code defect was found while gathering this evidence.
