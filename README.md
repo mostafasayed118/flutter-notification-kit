@@ -4,8 +4,9 @@ Package version: 0.2.0.
 
 Reusable local notification toolkit for Flutter apps. It wraps
 `flutter_local_notifications` behind one service interface, adds channel and
-permission helpers, a schedule policy, deep link parsing, an optional cached
-inbox, and a Cubit for the inbox screen.
+permission helpers, a schedule policy, rolling-window pre-scheduling with a
+missed-reminder detector, device capability and OEM reliability helpers,
+deep link parsing, an optional cached inbox, and a Cubit for the inbox screen.
 
 Local notifications only. The package has no push provider, no Firebase, no
 backend, and no network calls. Notification `type` is an application defined
@@ -194,6 +195,68 @@ if (!await service.canScheduleExactNotifications()) {
   }
 }
 ```
+
+Direct `schedule()` is exact by default and fails when exact alarms are not
+permitted. Pass `requireExactAlarm: false` to schedule inexactly instead (the
+system may defer an inexact alarm); treat that fallback as the default path
+when exact alarms are denied or revoked, not as an edge case.
+
+### 5b. Pre-schedule a rolling window
+
+A scheduled local notification fires without the app running and without
+network, while a reminder that must first be pulled from an API needs the app
+to run first. Pre-schedule locally while the app is open: schedule the soonest
+reminders inside a 7-14 day rolling window and call again on every app launch
+and foreground resume to top the window up. Treat the API pull as a refresh,
+not as the delivery mechanism. Pre-scheduling reduces exposure to Doze and
+OEM killers; it does not eliminate it — alarms can still be delayed or
+dropped.
+
+```dart
+import 'package:flutter_notification_kit/src/core/device_capability.dart';
+import 'package:flutter_notification_kit/src/core/notification_rolling_scheduler.dart';
+
+final capabilities = DefaultDeviceCapabilityService(notifications: service);
+final snapshot = await capabilities.snapshot();
+
+final rolling = NotificationRollingScheduler(service: service);
+final result = await rolling.scheduleUpcoming(
+  reminders,
+  isIOS: false,
+  brand: snapshot.brand,
+);
+if (result.exactAlarmFallbackUsed) {
+  // Exact alarms were denied; the affected reminders were scheduled
+  // inexactly, the fallback was logged, and it is recorded here for a
+  // health-check screen.
+}
+final missed = result.missedReminders; // Expected but never observed fired.
+```
+
+The scheduler audits the platform pending count on every call, so combined
+reminder and non-reminder notifications stay within the kit ceiling: iOS 60
+(a self-imposed margin under the hard 64 cap), Android 200 by default, and
+Samsung Android 400 (a margin under the reported — not Samsung-official —
+500 alarms per app/UID figure). Reminders beyond the horizon or the cap are
+counted in the result, not silently dropped to the platform. Every scheduled
+reminder records an expected delivery; call `recordFired(notificationId)`
+when the app observes delivery (for example on tap handling) so the
+missed-reminder detector reports only reminders that never fired. Supply a
+`HiveReminderDeliveryStore` to keep those records across restarts; the
+default store is in memory.
+
+The honest queryable device signals are the notification permission status,
+`canScheduleExactNotifications()`, and battery-optimization state — there is
+no autostart-state API on any OEM. `snapshot()` reports all three without
+prompting (battery state is `null` when it cannot be queried, which means
+unknown, not off). `openReliabilitySettings()` runs the deep-link fallthrough
+chain for the detected brand — OEM autostart component when one is published
+evidence (the Samsung Never-sleeping-apps deeplink is the only official OEM
+deeplink), then battery optimization settings, then App Info — and returns
+every recorded attempt as data. Attempts are the authoritative record; logs
+are secondary. Transsion and OnePlus skip the component attempt entirely.
+Never declare `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` or `USE_EXACT_ALARM`;
+the safe default is `ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS`.
 
 ### 6. Open a route when a notification is tapped
 
@@ -418,6 +481,16 @@ Add the permissions and receivers to `android/app/src/main/AndroidManifest.xml`:
 </application>
 ```
 
+For the OEM reliability helpers, copy the `flutter_notification_kit/oem_settings`
+channel handler from the example app's `MainActivity.kt` into your host
+activity and add its `<queries>` block (OEM packages and settings actions) to
+the manifest; Android 11+ package visibility otherwise hides the components.
+Without the handler, `snapshot().batteryOptimizationIgnored` is `null` and
+`openReliabilitySettings()` returns one recorded failed App Info attempt —
+it never throws. The handler guards every launch with `resolveActivity` and
+records each attempt. Do not declare
+`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` or `USE_EXACT_ALARM`.
+
 The plugin supplies `POST_NOTIFICATIONS` and `VIBRATE`. Put a white silhouette
 status bar icon in `android/app/src/main/res/drawable/` and pass its name as
 `androidIcon`. Android does not accept a colored launcher icon there.
@@ -460,9 +533,10 @@ The example app shows the full setup for four chimes.
 
 | Topic | Behavior |
 | --- | --- |
-| iOS pending notifications | 64 per app. Enforced by `NotificationSchedulePolicy`. |
-| Samsung pending alarms | 500 per app at the device level. Documented, not enforced. Track your own budget if you schedule many. |
-| OEM battery managers | Scheduled notifications can be delayed or dropped after the app is killed. Test on target devices and explain battery exemptions to users. |
+| iOS pending notifications | 64 per app hard cap, enforced by `NotificationSchedulePolicy` for direct `schedule()`. The rolling scheduler caps itself at 60. |
+| Samsung pending alarms | 500 per app/UID is reported (not Samsung-official). The rolling scheduler caps Samsung at 400; direct `schedule()` does not enforce a Samsung budget. |
+| Android rolling ceiling | 200 pending by default in the rolling scheduler. |
+| OEM battery managers | Scheduled notifications can be delayed or dropped after the app is killed or the device reboots. Pre-scheduling reduces that exposure; it does not eliminate it. Test on target devices and explain battery exemptions to users. |
 | Android 13 permission | Runtime `POST_NOTIFICATIONS` request with an explanation before the system dialog. |
 | Android 14 exact alarms | Declare `SCHEDULE_EXACT_ALARM` and check `canScheduleExactNotifications()` before exact scheduling. |
 | iOS badge | `show(..., badgeNumber: n)` and `ScheduledAppNotification.badgeNumber` update the icon badge. |
@@ -473,11 +547,13 @@ The example app shows the full setup for four chimes.
 | Android notification channels | Created once per channel id. Changed channel settings have no effect on an existing id; use a new channel id or reinstall the app. Initialization warns through the logger when an existing channel differs from the config. |
 | Backend title contract | Send a non-empty title when you can. An empty title is coerced to null: the plugin receives a null title, and list rows should fall back to a per-type display title (the example inbox does). |
 
-Scheduling is exact-only: the kit schedules with an exact alarm and has no
-inexact fallback. If an exact alarm cannot be granted — for example the user
-denies or revokes the exact-alarm permission — scheduling fails with a
-`NotificationKitException` and nothing is scheduled; check
-`canScheduleExactNotifications()` and ask for the permission first.
+Direct `schedule()` is exact by default and fails with a
+`NotificationKitException` when an exact alarm cannot be granted — for
+example the user denies or revokes the exact-alarm permission; check
+`canScheduleExactNotifications()` and ask for the permission first. Pass
+`requireExactAlarm: false` to schedule inexactly instead. The rolling-window
+scheduler uses that fallback automatically when exact alarms are denied,
+logs it, and records it in its result.
 
 `show()` and `cancel()` platform failures are translated the same way: a
 platform error surfaces as a `NotificationKitException`

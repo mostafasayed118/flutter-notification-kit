@@ -1,0 +1,199 @@
+import 'package:device_info_plus/device_info_plus.dart';
+import 'package:flutter/services.dart';
+
+import '../models/device_brand.dart';
+import '../models/device_capability.dart';
+import 'local_notification_service.dart';
+import 'notification_logger.dart';
+
+/// Supplies raw device identity for capability detection.
+///
+/// The default implementation reads `device_info_plus`; tests inject a
+/// fake so plugin channels never run in unit tests beyond the contract
+/// under test.
+typedef DeviceInfoProvider = Future<DeviceCapabilityInfo> Function();
+
+/// Queryable device capability and OEM deep-link seam.
+///
+/// The honest queryable signals are battery-optimization state
+/// (`isIgnoringBatteryOptimizations`), exact-alarm permission, and the
+/// notification permission status — there is no autostart-state API on
+/// any OEM. Deep-link attempts are returned (and kept on the service) as
+/// data, so the health-check UI is the authoritative record of OEM
+/// fallthroughs; logs are secondary.
+abstract interface class DeviceCapabilityService {
+  /// Reads the current capability snapshot without prompting.
+  Future<DeviceHealthSnapshot> snapshot();
+
+  /// Attempts the reliability deep-link fallthrough chain for this
+  /// device's brand and returns every recorded attempt.
+  ///
+  /// Chain, in order: OEM autostart component (Samsung: the official
+  /// Never-sleeping-apps deeplink) when the brand has one, then battery
+  /// optimization settings, then App Info. Transsion and OnePlus skip
+  /// the component attempt entirely. A failed attempt never blocks the
+  /// chain and is never thrown to the caller.
+  Future<List<OemDeepLinkAttempt>> openReliabilitySettings();
+}
+
+/// [DeviceCapabilityService] backed by `device_info_plus`, the kit's
+/// [LocalNotificationService], and the `flutter_notification_kit/oem_settings`
+/// platform channel implemented by the host app's Android activity.
+class DefaultDeviceCapabilityService implements DeviceCapabilityService {
+  /// Creates the capability service.
+  ///
+  /// [notifications] supplies permission and exact-alarm state.
+  /// [deviceInfoProvider] defaults to reading `device_info_plus`.
+  /// [channel] is injectable for contract tests.
+  DefaultDeviceCapabilityService({
+    required LocalNotificationService notifications,
+    DeviceInfoProvider? deviceInfoProvider,
+    MethodChannel channel = const MethodChannel(
+      'flutter_notification_kit/oem_settings',
+    ),
+    NotificationLogger logger = const NoopNotificationLogger(),
+  }) : _notifications = notifications,
+       _deviceInfoProvider = deviceInfoProvider ?? _pluginDeviceInfo,
+       _channel = channel,
+       _logger = logger;
+
+  /// Method channel the host activity implements for OEM settings.
+  static const String channelName = 'flutter_notification_kit/oem_settings';
+
+  final LocalNotificationService _notifications;
+  final DeviceInfoProvider _deviceInfoProvider;
+  final MethodChannel _channel;
+  final NotificationLogger _logger;
+
+  List<OemDeepLinkAttempt> _lastDeepLinkAttempts = const <OemDeepLinkAttempt>[];
+
+  /// Attempts recorded by the most recent [openReliabilitySettings] call.
+  List<OemDeepLinkAttempt> get lastDeepLinkAttempts =>
+      List<OemDeepLinkAttempt>.unmodifiable(_lastDeepLinkAttempts);
+
+  static Future<DeviceCapabilityInfo> _pluginDeviceInfo() async {
+    try {
+      final info = await DeviceInfoPlugin().androidInfo;
+      return DeviceCapabilityInfo(
+        brand: info.brand,
+        manufacturer: info.manufacturer,
+        model: info.model,
+        sdkInt: info.version.sdkInt,
+      );
+    } catch (_) {
+      return const DeviceCapabilityInfo.unknown();
+    }
+  }
+
+  Future<DeviceCapabilityInfo> _info() async {
+    try {
+      return await _deviceInfoProvider();
+    } catch (error) {
+      _logger.warning('Could not read device info; using unknown.', error);
+      return const DeviceCapabilityInfo.unknown();
+    }
+  }
+
+  Future<bool?> _batteryOptimizationIgnored() async {
+    try {
+      return await _channel.invokeMethod<bool>(
+        'isIgnoringBatteryOptimizations',
+      );
+    } on MissingPluginException {
+      return null;
+    } on PlatformException catch (error) {
+      _logger.warning('Could not query battery optimization state.', error);
+      return null;
+    }
+  }
+
+  @override
+  Future<DeviceHealthSnapshot> snapshot() async {
+    final info = await _info();
+    return DeviceHealthSnapshot(
+      brand: detectDeviceBrand(
+        brand: info.brand,
+        manufacturer: info.manufacturer,
+      ),
+      manufacturer: info.manufacturer,
+      model: info.model,
+      sdkInt: info.sdkInt,
+      notificationPermission: await _notifications.permissionStatus(),
+      batteryOptimizationIgnored: await _batteryOptimizationIgnored(),
+      exactAlarmsAllowed: await _notifications.canScheduleExactNotifications(),
+      deepLinkAttempts: lastDeepLinkAttempts,
+    );
+  }
+
+  @override
+  Future<List<OemDeepLinkAttempt>> openReliabilitySettings() async {
+    final info = await _info();
+    final brand = detectDeviceBrand(
+      brand: info.brand,
+      manufacturer: info.manufacturer,
+    );
+    try {
+      final result = await _channel.invokeMapMethod<String, Object?>(
+        'openReliabilitySettings',
+        <String, Object?>{'brand': brand.name},
+      );
+      final attempts = _parseAttempts(result?['attempts']);
+      _lastDeepLinkAttempts = attempts;
+      for (final attempt in attempts) {
+        if (!attempt.launched) {
+          _logger.warning(
+            'Reliability deep-link attempt did not launch: '
+            '${attempt.step} -> ${attempt.target}',
+            attempt.error,
+          );
+        }
+      }
+      return attempts;
+    } on MissingPluginException {
+      const attempts = <OemDeepLinkAttempt>[
+        OemDeepLinkAttempt(
+          step: 'app_info',
+          target: 'android.settings.APPLICATION_DETAILS_SETTINGS',
+          resolved: false,
+          launched: false,
+          error: 'platform channel unavailable',
+        ),
+      ];
+      _lastDeepLinkAttempts = attempts;
+      _logger.warning(
+        'OEM settings channel unavailable; no settings page opened.',
+      );
+      return attempts;
+    } on PlatformException catch (error) {
+      final attempts = <OemDeepLinkAttempt>[
+        OemDeepLinkAttempt(
+          step: 'app_info',
+          target: 'android.settings.APPLICATION_DETAILS_SETTINGS',
+          resolved: false,
+          launched: false,
+          error: error.message ?? error.code,
+        ),
+      ];
+      _lastDeepLinkAttempts = attempts;
+      _logger.warning('Reliability deep-link channel failed.', error);
+      return attempts;
+    }
+  }
+
+  List<OemDeepLinkAttempt> _parseAttempts(Object? raw) {
+    if (raw is! List) {
+      return <OemDeepLinkAttempt>[];
+    }
+    return <OemDeepLinkAttempt>[
+      for (final item in raw)
+        if (item is Map)
+          OemDeepLinkAttempt(
+            step: item['step'] as String? ?? '',
+            target: item['target'] as String? ?? '',
+            resolved: item['resolved'] == true,
+            launched: item['launched'] == true,
+            error: item['error'] as String?,
+          ),
+    ];
+  }
+}

@@ -1,5 +1,6 @@
 library;
 
+export 'src/core/device_capability.dart' show DeviceCapabilityService;
 export 'src/core/local_notification_service.dart' show LocalNotificationService;
 export 'src/core/notification_kit_exception.dart';
 export 'src/core/notification_logger.dart';
@@ -10,6 +11,8 @@ export 'src/domain/notification_repository.dart';
 export 'src/domain/usecases/get_notifications.dart';
 export 'src/domain/usecases/mark_as_read.dart';
 export 'src/models/app_notification.dart';
+export 'src/models/device_brand.dart';
+export 'src/models/device_capability.dart';
 export 'src/models/notification_channel_config.dart';
 export 'src/models/notification_fetch_result.dart';
 export 'src/models/notification_kit_config.dart';

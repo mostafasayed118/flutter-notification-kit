@@ -32,6 +32,7 @@ class FakeLocalNotificationService implements LocalNotificationService {
   List<AppNotification> shown = <AppNotification>[];
   List<int?> badgeNumbers = <int?>[];
   List<ScheduledAppNotification> scheduled = <ScheduledAppNotification>[];
+  List<bool> scheduleRequireExact = <bool>[];
   List<int> cancelled = <int>[];
 
   @override
@@ -64,12 +65,16 @@ class FakeLocalNotificationService implements LocalNotificationService {
   }
 
   @override
-  Future<void> schedule(ScheduledAppNotification scheduled) async {
+  Future<void> schedule(
+    ScheduledAppNotification scheduled, {
+    bool requireExactAlarm = true,
+  }) async {
     final error = scheduleError;
     if (error != null) {
       throw error;
     }
     this.scheduled.add(scheduled);
+    scheduleRequireExact.add(requireExactAlarm);
   }
 
   @override

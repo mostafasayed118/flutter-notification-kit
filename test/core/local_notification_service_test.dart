@@ -63,6 +63,7 @@ class _FakePlugin {
   Map<String, Object?>? launchDetails;
   Object? initializeResult = true;
   List<Object?>? notificationChannels;
+  Object? notificationChannelsError;
   bool? exactAlarmPermission = true;
   Object? zonedScheduleError;
   Object? showError;
@@ -77,6 +78,10 @@ class _FakePlugin {
       case 'initialize':
         return initializeResult;
       case 'getNotificationChannels':
+        final channelsError = notificationChannelsError;
+        if (channelsError != null) {
+          throw channelsError;
+        }
         return notificationChannels;
       case 'pendingNotificationRequests':
         return pending;
@@ -251,6 +256,16 @@ void main() {
       expect(alerts['playSound'], isFalse);
       expect(alerts['enableVibration'], isFalse);
       expect(alerts['showBadge'], isFalse);
+    });
+
+    test('still creates channels when reading existing ones fails', () async {
+      plugin.notificationChannelsError = PlatformException(code: 'boom');
+
+      await service.initialize();
+
+      expect(service.isInitialized, isTrue);
+      expect(plugin.count('createNotificationChannel'), 2);
+      expect(logger.warnings, isEmpty);
     });
 
     test('is idempotent', () async {
@@ -668,6 +683,24 @@ void main() {
         )['matchDateTimeComponents'],
         DateTimeComponents.dayOfWeekAndTime.index,
       );
+    });
+
+    test('schedules inexactly when exact alarms are not required', () async {
+      final scheduledAt = DateTime.now().add(const Duration(days: 1));
+
+      await service.schedule(
+        ScheduledAppNotification(
+          notification: buildNotification(id: 'inexact-one'),
+          scheduledAt: scheduledAt,
+        ),
+        requireExactAlarm: false,
+      );
+
+      final arguments = _arguments(plugin.lastCall('zonedSchedule')!);
+      final details = _arguments(
+        MethodCall('platformSpecifics', arguments['platformSpecifics']),
+      );
+      expect(details['scheduleMode'], 'inexactAllowWhileIdle');
     });
 
     test('rejects a time in the past', () async {

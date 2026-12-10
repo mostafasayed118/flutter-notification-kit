@@ -2,6 +2,13 @@
 
 ## 0.2.0
 
+### Added
+
+- Rolling-window pre-scheduling (`NotificationRollingScheduler`, imported from `src/core/notification_rolling_scheduler.dart`): schedules the soonest reminders inside a 7-14 day window under kit pending ceilings (iOS 60, Android 200, Samsung 400), falls back to inexact scheduling when exact alarms are denied, and records expected/fired deliveries so missed reminders can be detected.
+- Device capability and OEM reliability helpers (`DeviceCapabilityService` interface, `DeviceBrand` detection over `device_info_plus`, `DeviceHealthSnapshot`, and recorded `OemDeepLinkAttempt`s): query permission, exact-alarm and battery-optimization state without prompting, and run the OEM component -> battery settings -> App Info deep-link fallthrough. Host Android activities implement the `flutter_notification_kit/oem_settings` channel (see the example app); without it the helpers degrade to recorded failures instead of throwing.
+- `schedule()` gained `requireExactAlarm` (default `true`): pass `false` to schedule inexactly when exact alarms are denied or revoked.
+- New dependency: `device_info_plus` 13.3.0.
+
 ### Breaking
 
 - `NotificationKitConfig.timeZoneName` is now nullable and optional (`String?`). It is required only when scheduling is enabled; when `schedulingEnabled` is false it may be omitted and is not validated.
