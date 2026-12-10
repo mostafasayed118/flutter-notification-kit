@@ -7,12 +7,17 @@ import 'package:flutter_notification_kit/flutter_notification_kit.dart';
 /// sentences). Manual paths come from the Phase 1 catalog
 /// (`docs/internal/oem-notification-scenarios-2026-12-10.md`).
 ///
-/// Prioritisation basis (no pharmacist-survey list exists in this repo, so
-/// none is invented): Transsion is the catalog's Egypt-rollout priority and
-/// the only verified-live device family (Infinix X6882), so it is the sole
-/// [priority] entry; every other brand is [researchOnly] until a survey
-/// list is supplied. Samsung additionally carries the official deeplink
-/// (see [termsEn]).
+/// Prioritisation basis, stated explicitly so it is not mistaken for a
+/// survey result: **no pharmacist-survey list exists in this repo, so no
+/// survey priority was invented.** Transsion is the sole [priority] entry
+/// because the Phase 1 catalog marks it the highest priority for the Egypt
+/// rollout and Infinix X6882 is the project's only verified-live device
+/// family (device-matrix behaviors verified live on that device; the Phone
+/// Master manual path itself remains community/manual evidence with no
+/// public component verified, which is why its entry skips the OEM button).
+/// Every other brand is labeled [researchOnly]. A future pharmacist survey
+/// can override this priority. Samsung additionally carries the official
+/// deeplink (see [termsEn]).
 class BrandChecklistEntry {
   /// Creates one checklist entry.
   const BrandChecklistEntry({
@@ -36,7 +41,8 @@ class BrandChecklistEntry {
   /// English technical terms, rendered as chips in a separate row.
   final List<String> termsEn;
 
-  /// Catalog-prioritised entry (Egypt rollout + verified live today).
+  /// Catalog-prioritised entry (Egypt rollout priority; see the basis
+  /// note on [BrandChecklistEntry]).
   final bool priority;
 
   /// Not survey-confirmed: treat the guidance as research-only.

@@ -390,12 +390,41 @@ debug APK build still fails on this machine in
 `:device_info_plus:compileDebugKotlin` ("Could not close incremental
 caches", same infra failure as Session A); with a **temporary**
 `kotlin.incremental=false` in the working tree the debug APK built
-successfully, and the temporary flag was then reverted (zero diff on
-`android/gradle.properties` verified). That is Kotlin **compilation**
-proof only — explicitly **not** on-device verification of any deep link
-or of the health/checklist pages. This residual risk is carried into
+successfully, and the temporary flag was then reverted. That is Kotlin
+**compilation** proof only. The new `openOemSettingsDestination` handler
+is **behaviorally unverified** — not merely "compilation proof": no run
+has exercised its per-destination behavior (OEM component / Samsung
+deeplink / battery list / App Info selection, resolve-checking, and
+attempt recording) on any device. This residual risk is carried into
 Session C unchanged; it is not discharged by the 100% Dart coverage
 number.
+
+**Owed on-device list (explicit, Session B corrections round):**
+
+1. The health page (`/device-health`) on a real device.
+2. The checklist page (`/device-health/checklist`) on a real device.
+3. The `openOemSettingsDestination` handler on at least one OEM
+   deep-link path — **Transsion first**, since it is the Priority brand,
+   then at least one component-brand path for the resolve-checked OEM
+   component attempt.
+
+**Item 3 verification — `kotlin.incremental=false` revert.** Command run
+against the Session B fix commit, exact output pasted verbatim:
+
+```
+$ git diff 3c11b4b3c1838fb4b121477ccdb0ce1e56f56728 -- example/android/gradle.properties
+```
+
+Exact output (between the markers):
+
+```
+--- begin git diff output ---
+--- end git diff output ---
+```
+
+The output is empty (exit 0): the temporary workaround is truly
+zero-diff against `3c11b4b`; no `kotlin.incremental` line remains in
+`example/android/gradle.properties`.
 
 ### Session B fix round — Fixes 1–6 evidence (REJECT review)
 
@@ -511,8 +540,9 @@ After the fix round (this commit, measured this round):
   covered the new field). Coverage **845/845 = 100%** of testable Dart
   lines, no uncovered `DA` lines (floor 812/812 met). Platform-channel
   code is covered by the recorded contract tests above; the Kotlin
-  handler is compilation-proven only (temporary-flag APK build, reverted)
-  — see Residual risk.
+  handler is behaviorally unverified (temporary-flag APK build was
+  compilation proof only, reverted zero-diff) — see Residual risk and
+  the owed on-device list there.
 - Example: `flutter analyze` clean; `dart format
   --set-exit-if-changed lib test` clean; `flutter test` **59 passed,
   0 failed** (+12 vs `4de8383`: +5 health-page tests, +2 inbox banner
