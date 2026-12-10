@@ -36,6 +36,14 @@ Infinix X6882 at the bottom is the only verified-live row here.)
 | Stock Android / Pixel / Nokia Android One | none | n/a | Battery optimization settings (system list) | Standard official intents | official |
 | iOS | none (no OEM problem) | n/a | n/a | Settings deep link only (system) | official/plugin README |
 
+Evidence-level confirmation (Session A review, 2026-12-10): the Samsung
+deeplink above is the **only** official-evidence OEM path in this catalog.
+Every other OEM component (Xiaomi, Huawei, Oppo, Vivo, Realme, Honor) is
+**community** evidence and must be labeled and treated as such — community
+components are not verified. The unverified rows (Transsion single-Gist
+component, Honor alternate system-manager package) are not shipped in
+code; Session B must not treat any community component as verified.
+
 ## Per-brand pending-alarm ceilings (kit policy, not platform guarantees)
 
 | Scope | Kit pending ceiling | Basis |

@@ -128,6 +128,105 @@ documentation, plugin README, researched 2026-12-10).
   method channels). Phase 4 health-check UI remains Session B; this
   session ships the snapshot/attempt data model it consumes.
 
+### Session A corrections (2026-12-10 review, report-only)
+
+Review verdict on `6741c55`: ACCEPT WITH CORRECTIONS. The items below are
+report-only corrections to this section (and one confirmation paragraph in
+the catalog); no code, test, or manifest changed.
+
+1. **Coverage 100% on platform-channel code — per-file contract evidence.**
+   The 807/807 (100%) figure is Dart line coverage from tests using mock
+   method-channel handlers. It does **not** mean any real platform channel
+   was exercised on a device. Per file:
+   - `lib/src/core/device_capability.dart` — payload-asserting contract
+     tests in `test/core/device_capability_test.dart`:
+     `reads the default device_info_plus provider` (asserts the
+     `getDeviceInfo` method on `dev.fluttercommunity.plus/device_info` and
+     maps the returned Android map's brand/manufacturer/model/sdkInt into
+     the snapshot); `combines brand, permission, battery and exact state`
+     and `reports battery state as unknown on a platform error` (assert
+     `isIgnoringBatteryOptimizations` return values true/false and
+     `PlatformException` -> null mapping); `parses recorded attempts and
+     keeps them on the snapshot` (asserts the `openReliabilitySettings`
+     argument map carries `brand: xiaomi` and parses the returned
+     `attempts` list shapes, including defaults for missing fields);
+     `records one failed app_info attempt without a handler`,
+     `records the platform error message when the channel fails`, and
+     `records the platform error code when no message is present` (assert
+     the synthesized attempt's step/target/error strings).
+   - `lib/src/core/local_notification_service.dart` — payload-asserting
+     contract tests in `test/core/local_notification_service_test.dart`
+     (fake handlers capture `MethodCall` arguments):
+     `configures the plugin and creates every channel` (asserts
+     `initialize` `defaultIcon` and each `createNotificationChannel`
+     argument map); `schedules inexactly when exact alarms are not
+     required` (asserts `platformSpecifics.scheduleMode` =
+     `inexactAllowWhileIdle`); `sends Darwin details, badge and sound on
+     iOS`; `maps every platform permission status`; and `still creates
+     channels when reading existing ones fails` (a `PlatformException`
+     from the `getNotificationChannels` handler still yields 2 channel
+     creations).
+   - `example/android/app/src/main/kotlin/.../MainActivity.kt` —
+     **waiver invoked**: no automated test exercises this Kotlin channel
+     handler; the Dart-side contract tests mock the channel and therefore
+     prove only the Dart side of the contract. Kotlin evidence is
+     compile-only (see item 2). The `device_info_plus` native side is
+     third-party plugin code, not a kit file.
+2. **`kotlin.incremental=false` workaround — machine-specific, not a repo
+   change.** Verified at commit `6741c55` with zero diff, exact outputs:
+   `git diff 6741c55 -- example/android/gradle.properties` produced **no
+   output**, and `git diff 6741c55^ 6741c55 --
+   example/android/gradle.properties` also produced **no output**; the
+   file is byte-identical in the commit. The property was added only to
+   the local working tree during build validation, then reverted
+   (`git checkout`) before committing. The plain-build failure
+   ("Could not close incremental caches" in
+   `:device_info_plus:compileDebugKotlin`) is a machine-specific
+   cache-lock issue on this Windows host, reproduced after
+   `flutter clean`; it is not a repository defect and not a repo change.
+   Plainly: the debug APK build proves the Kotlin handler **compiles
+   only**. It is **NOT** a substitute for on-device verification.
+3. **Evidence levels confirmed.** In the catalog, the Samsung deeplink is
+   marked the only official-evidence OEM path ("Official deeplink (only
+   OEM with one)", summary-table evidence column `official
+   (deeplink)`), and every community component is labeled community
+   (Xiaomi, Huawei, Oppo, Vivo, Realme ColorOS components, Honor's Huawei
+   components). Session B must not treat community components as verified.
+   Shipped-code confirmation: searches for the Transsion single-Gist
+   component (`phonemaster`, `cyin.himgr`) in `lib/` and in
+   `example/android/` return **no matches**; Honor ships only the Huawei
+   community component, and its alternate system-manager package
+   (unverified) appears nowhere in shipped code. No unverified component
+   leaked into shipped code.
+4. **Exact-denied fallback — Session B dependency.** Recording is done in
+   Session A: the rolling scheduler sets/logs
+   `RollingWindowResult.exactAlarmFallbackUsed` when it falls back to
+   inexact scheduling. Surfacing that in the health-check screen is
+   explicitly a **Session B dependency**; it is not done in Session A.
+   Wiring check (not just the data model): `exactAlarmFallbackUsed`
+   appears in `lib/` only in `notification_rolling_scheduler.dart`;
+   `DeviceHealthSnapshot` has **no fallback field** (its fields are
+   brand/manufacturer/model/sdkInt, notificationPermission,
+   batteryOptimizationIgnored, exactAlarmsAllowed, deepLinkAttempts).
+   `exactAlarmsAllowed` is a live query, not the recorded fallback. So
+   the recorded fallback is **not yet consumed** by `DeviceHealthSnapshot`;
+   Session B must wire it (consume the scheduler result directly, or
+   extend the snapshot in Session B) before the health check can surface
+   it. Stated as an open Session B wiring item, not as done.
+5. **`openReliabilitySettings` attempt target distinction — verified, no
+   gap.** Each `OemDeepLinkAttempt` records `step` (`samsung_deeplink`,
+   `oem_component`, `battery_optimization_settings`, or `app_info`),
+   `target`, `resolved`, and `launched`. The Kotlin handler stops at the
+   first launched attempt, so the attempt with `launched == true`
+   identifies which of the three targets actually opened; if none opened,
+   every attempt has `launched == false`. Session B health data is
+   therefore not ambiguous about which target opened.
+6. **Residual risk (carried into Session B).** On-device deep-link
+   verification has **not run**. Deep links are compiled + contract-tested
+   only (mock channels for Dart payloads; compile-only for the Kotlin
+   handler). This is the residual risk carried into Session B and is not
+   discharged by the APK compile or by the 100% Dart coverage number.
+
 ### Files in this commit
 
 Catalog `docs/internal/oem-notification-scenarios-2026-12-10.md`; this
