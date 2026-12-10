@@ -198,21 +198,22 @@ the catalog); no code, test, or manifest changed.
    community component, and its alternate system-manager package
    (unverified) appears nowhere in shipped code. No unverified component
    leaked into shipped code.
-4. **Exact-denied fallback — Session B dependency.** Recording is done in
-   Session A: the rolling scheduler sets/logs
+4. **Exact-denied fallback — Session B blocking gate.** Recording is done
+   in Session A: the rolling scheduler sets/logs
    `RollingWindowResult.exactAlarmFallbackUsed` when it falls back to
-   inexact scheduling. Surfacing that in the health-check screen is
-   explicitly a **Session B dependency**; it is not done in Session A.
-   Wiring check (not just the data model): `exactAlarmFallbackUsed`
-   appears in `lib/` only in `notification_rolling_scheduler.dart`;
-   `DeviceHealthSnapshot` has **no fallback field** (its fields are
-   brand/manufacturer/model/sdkInt, notificationPermission,
-   batteryOptimizationIgnored, exactAlarmsAllowed, deepLinkAttempts).
-   `exactAlarmsAllowed` is a live query, not the recorded fallback. So
-   the recorded fallback is **not yet consumed** by `DeviceHealthSnapshot`;
-   Session B must wire it (consume the scheduler result directly, or
-   extend the snapshot in Session B) before the health check can surface
-   it. Stated as an open Session B wiring item, not as done.
+   inexact scheduling. Surfacing that in the health-check screen is a
+   **Session B blocking gate**; it is not done in Session A. The exact
+   missing field: `exactAlarmFallbackUsed` exists only on
+   `RollingWindowResult`, and `DeviceHealthSnapshot` has **NO fallback
+   field** (its fields are brand/manufacturer/model/sdkInt,
+   notificationPermission, batteryOptimizationIgnored, exactAlarmsAllowed,
+   deepLinkAttempts), so the recorded fallback is currently **unconsumed**.
+   `exactAlarmsAllowed` is a live query, not the recorded fallback.
+   Session B must wire `exactAlarmFallbackUsed` into
+   `DeviceHealthSnapshot` before any health-report claims ship, because
+   without the field any downstream consumer silently reads "no fallback"
+   as "fallback never used", which is a data-correctness bug, not a
+   documentation gap.
 5. **`openReliabilitySettings` attempt target distinction — verified, no
    gap.** Each `OemDeepLinkAttempt` records `step` (`samsung_deeplink`,
    `oem_component`, `battery_optimization_settings`, or `app_info`),
@@ -226,6 +227,60 @@ the catalog); no code, test, or manifest changed.
    only (mock channels for Dart payloads; compile-only for the Kotlin
    handler). This is the residual risk carried into Session B and is not
    discharged by the APK compile or by the 100% Dart coverage number.
+   Extension: no on-device run exists for **any** OEM path in Session A,
+   not just deep links — no OEM component, battery-settings route, or
+   brand-specific behavior was exercised on any device. The only
+   on-device evidence in Session A is the Kotlin compilation proof from
+   the debug APK build (item 2), which proves compilation only.
+
+### Session A corrections round 2 (2026-12-10 review, report-only)
+
+Round-1 corrections commit: `0e4da44322b74b8d24c0cf603b0bcd1607557d82`
+(`docs: Session A review corrections (report-only)`). Clean-tree
+confirmation: at `0e4da44`, `git status --porcelain` produced **no
+output** (empty = clean) and `git rev-parse HEAD` =
+`0e4da44322b74b8d24c0cf603b0bcd1607557d82`.
+
+Read-only verification checks (results recorded verbatim; nothing fixed
+here):
+
+(a) **Payload-assertion spot-check** — each test named in item 1 was
+opened and its assertions compared against its name. Result: **all match,
+no mismatches found.** `reads the default device_info_plus provider`
+asserts brand `xiaomi`, manufacturer `Xiaomi`, model `2201117TG`,
+sdkInt `34` from the mocked `getDeviceInfo` map; `combines brand,
+permission, battery and exact state` asserts denied permission/false
+exact from live queries plus `batteryOptimizationIgnored` true from the
+channel return `true`; `reports battery state as unknown on a platform
+error` asserts null plus the battery-state logger warning;
+`parses recorded attempts and keeps them on the snapshot` asserts
+argument `brand` = `xiaomi`, 3 parsed attempts (junk entry skipped),
+steps/resolved/launched/error values, and snapshot retention;
+`records one failed app_info attempt without a handler`,
+`records the platform error message when the channel fails` (error
+`kaput`), and `records the platform error code when no message is
+present` (error `oem_fail`) assert the synthesized attempt fields
+named. In `local_notification_service_test.dart`:
+`configures the plugin and creates every channel` asserts
+`defaultIcon` and both channel argument maps; `schedules inexactly when
+exact alarms are not required` asserts `scheduleMode` =
+`inexactAllowWhileIdle`; `sends Darwin details, badge and sound on iOS`
+asserts payload `''` and present/sound/badge specifics; `maps every
+platform permission status` asserts all six status-code mappings;
+`still creates channels when reading existing ones fails` asserts
+initialized + 2 creations after the mocked channel-read
+`PlatformException`.
+
+(b) **Component grep re-run** backing item 3, exact outputs:
+
+```
+grep "phonemaster|cyin\.himgr" lib/              -> No matches found
+grep "phonemaster|cyin\.himgr" example/android/  -> No matches found
+```
+
+No grep hit appeared in either tree; no unverified component is present
+in shipped code. Nothing was fixed in this round because nothing failed
+either check.
 
 ### Files in this commit
 
