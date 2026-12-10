@@ -2,10 +2,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_notification_kit/flutter_notification_kit.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notification_kit_example/demo_app.dart';
+import 'package:notification_kit_example/pages/device_health_page.dart';
 import 'package:notification_kit_example/pages/inbox_page.dart';
 import 'package:notification_kit_example/pages/notification_link_page.dart';
 import 'package:notification_kit_example/pages/unknown_route_page.dart';
 
+import 'helpers/fake_device_capability_service.dart';
 import 'helpers/fake_local_notification_service.dart';
 import 'helpers/fake_notification_repository.dart';
 
@@ -133,6 +135,44 @@ void main() {
 
     expect(find.byType(InboxPage), findsOneWidget);
     expect(find.text('No notifications yet.'), findsOneWidget);
+  });
+
+  testWidgets('opens the device health page when capabilities are wired', (
+    WidgetTester tester,
+  ) async {
+    final service = FakeLocalNotificationService();
+    final capabilities = FakeDeviceCapabilityService();
+
+    await tester.pumpWidget(
+      NotificationKitDemoApp(
+        notificationService: service,
+        repository: repository,
+        capabilities: capabilities,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('open-health')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(DeviceHealthPage), findsOneWidget);
+    expect(find.text('Device health'), findsOneWidget);
+  });
+
+  testWidgets('hides the health action when capabilities are not wired', (
+    WidgetTester tester,
+  ) async {
+    final service = FakeLocalNotificationService();
+
+    await tester.pumpWidget(
+      NotificationKitDemoApp(
+        notificationService: service,
+        repository: repository,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('open-health')), findsNothing);
   });
 
   testWidgets('shows a message when initialization fails', (

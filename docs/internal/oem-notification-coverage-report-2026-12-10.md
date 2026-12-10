@@ -294,3 +294,107 @@ interface; implementations stay direct-import per the established barrel
 policy); `pubspec.yaml`/`example/pubspec.lock` (`device_info_plus`);
 example `MainActivity.kt` channel handler + manifest `<queries>`;
 README + CHANGELOG updates; package/example tests listed above.
+
+## Session B — Phase 4 health check (2026-12-10)
+
+Same branch `feat/notification-kit-oem-coverage-2026-12-10`, on top of
+`10c4482ff06f1d3d2f94e7c293eb44e244ea5102`. One local commit; no push, no
+PR, no merge, no deploy. R2-P3 untouched. The reboot investigation remains
+excluded (separate follow-up ticket).
+
+### Blocking gate closed: exact-alarm fallback wired into the snapshot
+
+Session A's blocking gate (corrections item 4) is closed by wiring, not by
+the data model alone:
+
+- `DeviceHealthSnapshot` gained the **required** field
+  `exactAlarmFallbackUsed` (`bool?`): `true` = a recorded rolling-window
+  call fell back to inexact scheduling; `false` = a call was recorded and
+  did not fall back; `null` = no call recorded yet (**unknown, never
+  silently "fallback never used"**). The field is part of equality, and
+  `null` differs from `false` in the equality test. This is a breaking
+  constructor change (CHANGELOG Breaking entry): manual constructions must
+  now state the value explicitly.
+- `DeviceCapabilityService` gained `recordExactAlarmFallbackUsed(bool)`.
+  The default implementation records stickily: once `true`, later `false`
+  recordings do not erase it; the snapshot carries `null` until the first
+  recording. Implementations of the interface must add the method
+  (CHANGELOG Breaking entry).
+- `NotificationRollingScheduler` gained the optional
+  `onExactAlarmFallbackUsed` callback, invoked once at the end of every
+  successful `scheduleUpcoming()` with that call's
+  `RollingWindowResult.exactAlarmFallbackUsed`; it is not invoked when
+  scheduling throws. Hosts wire it in one line:
+  `onExactAlarmFallbackUsed: capabilities.recordExactAlarmFallbackUsed`
+  (demonstrated in `example/lib/main.dart` and the README).
+- Package tests prove the wiring: snapshot is `null` before recording,
+  `false` after recording `false`, `true` after recording `true`, and
+  sticky thereafter; the scheduler callback receives `[true, false]` for
+  denied/allowed calls and nothing on failure.
+
+### Phase 4 — health-check screen (example app)
+
+- New `example/lib/pages/device_health_page.dart` (`/device-health`,
+  reached from the demo app bar only when capabilities are wired; hidden
+  otherwise). It consumes `DeviceHealthSnapshot` directly: brand +
+  raw manufacturer/model/SDK, notification permission, exact-alarm state,
+  battery state (`null` rendered as "state unknown", never as off), the
+  fallback tile with the three distinct states above, recorded
+  `OemDeepLinkAttempt`s (the attempt with `launched == true` identifies
+  which target opened), Refresh and Open-reliability-settings actions
+  (the latter re-reads the snapshot so retained attempts render), and an
+  error state with Retry.
+- When a rolling scheduler is supplied (wired in `main.dart` to the real
+  service with the callback above), the page offers a demo top-up action:
+  it schedules three demo reminders (+1d, +2d inside the window, +20d
+  beyond it), shows scheduled/beyond-window/beyond-cap counts from the
+  result, lists missed reminders from `missedReminders()`, and refreshes
+  the snapshot so the recorded fallback surfaces in the tile. The widget
+  test drives the real scheduler over the fake service with exact alarms
+  denied and asserts the callback, the scheduled inexact attempts
+  (`[true, false, false]`), the tile update, and the seeded missed
+  reminder rendering.
+- No autostart-state claim is made anywhere: the page states there is no
+  autostart-state API on any OEM. Evidence levels are preserved:
+  community OEM components are labeled community, the Samsung deeplink is
+  the only official path, and no unverified component was shipped
+  (Session A greps re-verified in round 2; no native code changed in
+  Session B).
+
+### Residual risk carried forward
+
+No on-device run exists for the health page or for any OEM path; the page
+is proven by widget tests over fakes (real scheduler, fake platform
+service/capability). Deep links remain compiled + contract-tested only.
+Module note: no native/Kotlin/manifest code changed in Session B, so the
+example debug APK was not rebuilt; `flutter analyze` + the widget tests
+compile the new Dart page. This residual risk is carried into Session C
+unchanged; it is not discharged by the 100% Dart coverage number.
+
+### Session B gates (measured)
+
+- Package: `flutter analyze` clean; `dart format --set-exit-if-changed
+  lib test` clean; `flutter test --coverage` **243 passed, 0 failed**
+  (Session A baseline 240; +3: sticky recorder snapshot test, callback
+  true/false test, callback-not-called-on-failure test; the snapshot
+  equality test now also covers the new field). Coverage **812/812 =
+  100%** of testable Dart lines (floor 99.82% met).
+- Example: `flutter analyze` clean; format clean; `flutter test`
+  **47 passed, 0 failed** (baseline 37; +8 health-page tests, +2 demo-app
+  routing tests).
+
+### Files in the Session B commit
+
+`lib/src/models/device_capability.dart` (fallback field),
+`lib/src/core/device_capability.dart` (recorder + snapshot wiring),
+`lib/src/core/notification_rolling_scheduler.dart` (callback);
+package tests `test/models/device_capability_test.dart`,
+`test/core/device_capability_test.dart`,
+`test/core/notification_rolling_scheduler_test.dart`;
+example `lib/pages/device_health_page.dart`, routing in
+`lib/demo_app.dart` + `lib/pages/notification_demo_page.dart`, wiring in
+`lib/main.dart`, fakes in `example/test/helpers/`
+(`fake_device_capability_service.dart` new, `exactDenied` in
+`fake_local_notification_service.dart`), tests
+`example/test/device_health_page_test.dart` (new) and
+`example/test/demo_app_test.dart`; README + CHANGELOG; this report.

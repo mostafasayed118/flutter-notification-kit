@@ -26,12 +26,14 @@ NotificationRollingScheduler _scheduler(
   int windowDays = 14,
   int androidMaxPending = 200,
   int samsungMaxPending = 400,
+  void Function(bool used)? onExactAlarmFallbackUsed,
 }) {
   return NotificationRollingScheduler(
     service: service,
     store: store,
     logger: logger ?? TestNotificationLogger(),
     clock: () => _now,
+    onExactAlarmFallbackUsed: onExactAlarmFallbackUsed,
     windowDays: windowDays,
     androidMaxPending: androidMaxPending,
     samsungMaxPending: samsungMaxPending,
@@ -253,6 +255,47 @@ void main() {
         hasLength(1),
       );
     });
+
+    test('reports the fallback outcome through the callback', () async {
+      final reported = <bool>[];
+      final denied = _scheduler(
+        FakeLocalNotificationService()..exactDenied = true,
+        onExactAlarmFallbackUsed: reported.add,
+      );
+      final allowed = _scheduler(
+        FakeLocalNotificationService(),
+        onExactAlarmFallbackUsed: reported.add,
+      );
+
+      await denied.scheduleUpcoming(<ScheduledAppNotification>[
+        _reminder('cb-denied', _now.add(const Duration(days: 1))),
+      ], isIOS: false);
+      await allowed.scheduleUpcoming(<ScheduledAppNotification>[
+        _reminder('cb-allowed', _now.add(const Duration(days: 1))),
+      ], isIOS: false);
+
+      expect(reported, <bool>[true, false]);
+    });
+
+    test(
+      'does not report through the callback when scheduling fails',
+      () async {
+        final reported = <bool>[];
+        final scheduler = _scheduler(
+          FakeLocalNotificationService()
+            ..scheduleFailure = const NotificationKitException('boom'),
+          onExactAlarmFallbackUsed: reported.add,
+        );
+
+        await expectLater(
+          scheduler.scheduleUpcoming(<ScheduledAppNotification>[
+            _reminder('cb-boom', _now.add(const Duration(days: 1))),
+          ], isIOS: false),
+          throwsA(isA<NotificationKitException>()),
+        );
+        expect(reported, isEmpty);
+      },
+    );
 
     test('propagates non-exact scheduling failures', () async {
       final service = FakeLocalNotificationService()

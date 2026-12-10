@@ -59,25 +59,36 @@ void main() {
   });
 
   test('DeviceHealthSnapshot equality', () {
-    DeviceHealthSnapshot build(bool exact) => DeviceHealthSnapshot(
-      brand: DeviceBrand.samsung,
-      manufacturer: 'Samsung',
-      model: 'SM-G991B',
-      sdkInt: 34,
-      notificationPermission: NotificationPermissionStatus.granted,
-      batteryOptimizationIgnored: true,
-      exactAlarmsAllowed: exact,
-      deepLinkAttempts: const <OemDeepLinkAttempt>[
-        OemDeepLinkAttempt(
-          step: 'samsung_deeplink',
-          target: 'com.samsung.android.sm.ACTION_OPEN_CHECKABLE_LISTACTIVITY',
-          resolved: true,
-          launched: true,
-        ),
-      ],
-    );
+    DeviceHealthSnapshot build(bool exact, {bool? fallbackUsed = false}) =>
+        DeviceHealthSnapshot(
+          brand: DeviceBrand.samsung,
+          manufacturer: 'Samsung',
+          model: 'SM-G991B',
+          sdkInt: 34,
+          notificationPermission: NotificationPermissionStatus.granted,
+          batteryOptimizationIgnored: true,
+          exactAlarmsAllowed: exact,
+          exactAlarmFallbackUsed: fallbackUsed,
+          deepLinkAttempts: const <OemDeepLinkAttempt>[
+            OemDeepLinkAttempt(
+              step: 'samsung_deeplink',
+              target:
+                  'com.samsung.android.sm.ACTION_OPEN_CHECKABLE_LISTACTIVITY',
+              resolved: true,
+              launched: true,
+            ),
+          ],
+        );
 
     expect(build(true), build(true));
     expect(build(true), isNot(build(false)));
+    expect(
+      build(true, fallbackUsed: null),
+      isNot(build(true, fallbackUsed: false)),
+    );
+    expect(
+      build(true, fallbackUsed: true),
+      isNot(build(true, fallbackUsed: false)),
+    );
   });
 }

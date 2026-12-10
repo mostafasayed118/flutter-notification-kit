@@ -17,6 +17,7 @@ class FakeLocalNotificationService implements LocalNotificationService {
   bool openSettingsResult = true;
   bool exactAllowed = true;
   bool exactRequestResult = true;
+  bool exactDenied = false;
   Object? initializeError;
   Object? showError;
   Object? scheduleError;
@@ -69,12 +70,18 @@ class FakeLocalNotificationService implements LocalNotificationService {
     ScheduledAppNotification scheduled, {
     bool requireExactAlarm = true,
   }) async {
+    scheduleRequireExact.add(requireExactAlarm);
+    if (requireExactAlarm && exactDenied) {
+      throw const NotificationKitException(
+        'Exact alarms are not permitted on this device. Request the exact '
+        'alarm permission before scheduling.',
+      );
+    }
     final error = scheduleError;
     if (error != null) {
       throw error;
     }
     this.scheduled.add(scheduled);
-    scheduleRequireExact.add(requireExactAlarm);
   }
 
   @override

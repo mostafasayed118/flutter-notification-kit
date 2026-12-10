@@ -80,10 +80,10 @@ class OemDeepLinkAttempt extends Equatable {
 ///
 /// There is no autostart-state API on any OEM, so no such field exists:
 /// the honest signals are [batteryOptimizationIgnored],
-/// [exactAlarmsAllowed], [notificationPermission], and outcome monitoring
-/// (the missed-reminder detector). A null
-/// [batteryOptimizationIgnored] means the state could not be queried on
-/// this platform/build, not that it is off.
+/// [exactAlarmsAllowed], [notificationPermission], the recorded exact-alarm
+/// fallback ([exactAlarmFallbackUsed]), and outcome monitoring (the
+/// missed-reminder detector). A null [batteryOptimizationIgnored] means the
+/// state could not be queried on this platform/build, not that it is off.
 class DeviceHealthSnapshot extends Equatable {
   /// Creates a health snapshot.
   const DeviceHealthSnapshot({
@@ -94,6 +94,7 @@ class DeviceHealthSnapshot extends Equatable {
     required this.notificationPermission,
     required this.batteryOptimizationIgnored,
     required this.exactAlarmsAllowed,
+    required this.exactAlarmFallbackUsed,
     required this.deepLinkAttempts,
   });
 
@@ -119,6 +120,17 @@ class DeviceHealthSnapshot extends Equatable {
   /// Whether exact alarms are currently allowed on this device.
   final bool exactAlarmsAllowed;
 
+  /// Whether a recorded rolling-window scheduling call fell back to
+  /// inexact scheduling because exact alarms were denied.
+  ///
+  /// `true` means at least one recorded call used the inexact fallback;
+  /// `false` means a call was recorded and did not fall back; `null` means
+  /// no call has been recorded yet (unknown, NOT "fallback never used").
+  /// Hosts record outcomes via
+  /// `DeviceCapabilityService.recordExactAlarmFallbackUsed`, for example
+  /// from the rolling scheduler's `onExactAlarmFallbackUsed` callback.
+  final bool? exactAlarmFallbackUsed;
+
   /// Recorded deep-link attempts from the most recent
   /// `openReliabilitySettings()` call (empty until one is made).
   final List<OemDeepLinkAttempt> deepLinkAttempts;
@@ -132,6 +144,7 @@ class DeviceHealthSnapshot extends Equatable {
     notificationPermission,
     batteryOptimizationIgnored,
     exactAlarmsAllowed,
+    exactAlarmFallbackUsed,
     deepLinkAttempts,
   ];
 }

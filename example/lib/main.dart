@@ -2,7 +2,9 @@
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_notification_kit/flutter_notification_kit.dart';
+import 'package:flutter_notification_kit/src/core/device_capability.dart';
 import 'package:flutter_notification_kit/src/core/local_notification_service.dart';
+import 'package:flutter_notification_kit/src/core/notification_rolling_scheduler.dart';
 import 'package:flutter_notification_kit/src/data/datasources/mock_notification_remote_data_source.dart';
 import 'package:flutter_notification_kit/src/data/datasources/notification_local_data_source.dart';
 import 'package:flutter_notification_kit/src/data/notification_repository_impl.dart';
@@ -41,13 +43,23 @@ Future<void> main() async {
     // The demo still runs when the first fetch fails.
   }
 
+  final notificationService = FlutterLocalNotificationService(
+    config: DemoNotificationCatalog.config,
+  );
+  final capabilities = DefaultDeviceCapabilityService(
+    notifications: notificationService,
+  );
+
   runApp(
     NotificationKitDemoApp(
-      notificationService: FlutterLocalNotificationService(
-        config: DemoNotificationCatalog.config,
-      ),
+      notificationService: notificationService,
       repository: repository,
       mockRemote: mockRemote,
+      capabilities: capabilities,
+      rollingScheduler: NotificationRollingScheduler(
+        service: notificationService,
+        onExactAlarmFallbackUsed: capabilities.recordExactAlarmFallbackUsed,
+      ),
     ),
   );
 }

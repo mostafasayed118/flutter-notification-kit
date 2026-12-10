@@ -22,6 +22,16 @@ typedef DeviceInfoProvider = Future<DeviceCapabilityInfo> Function();
 /// data, so the health-check UI is the authoritative record of OEM
 /// fallthroughs; logs are secondary.
 abstract interface class DeviceCapabilityService {
+  /// Records whether a rolling-window scheduling call used the inexact
+  /// fallback because exact alarms were denied (see
+  /// `RollingWindowResult.exactAlarmFallbackUsed`).
+  ///
+  /// Recording is sticky: once `true` has been recorded it stays `true`
+  /// for the lifetime of the service, so a later exact success does not
+  /// erase the fact that a fallback happened. Until the first call,
+  /// [DeviceHealthSnapshot.exactAlarmFallbackUsed] is null (unknown).
+  void recordExactAlarmFallbackUsed(bool used);
+
   /// Reads the current capability snapshot without prompting.
   Future<DeviceHealthSnapshot> snapshot();
 
@@ -66,6 +76,13 @@ class DefaultDeviceCapabilityService implements DeviceCapabilityService {
   final NotificationLogger _logger;
 
   List<OemDeepLinkAttempt> _lastDeepLinkAttempts = const <OemDeepLinkAttempt>[];
+
+  bool? _exactAlarmFallbackUsed;
+
+  @override
+  void recordExactAlarmFallbackUsed(bool used) {
+    _exactAlarmFallbackUsed = (_exactAlarmFallbackUsed ?? false) || used;
+  }
 
   /// Attempts recorded by the most recent [openReliabilitySettings] call.
   List<OemDeepLinkAttempt> get lastDeepLinkAttempts =>
@@ -121,6 +138,7 @@ class DefaultDeviceCapabilityService implements DeviceCapabilityService {
       notificationPermission: await _notifications.permissionStatus(),
       batteryOptimizationIgnored: await _batteryOptimizationIgnored(),
       exactAlarmsAllowed: await _notifications.canScheduleExactNotifications(),
+      exactAlarmFallbackUsed: _exactAlarmFallbackUsed,
       deepLinkAttempts: lastDeepLinkAttempts,
     );
   }

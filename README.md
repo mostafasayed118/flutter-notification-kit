@@ -233,6 +233,15 @@ if (result.exactAlarmFallbackUsed) {
 final missed = result.missedReminders; // Expected but never observed fired.
 ```
 
+Wire the scheduler outcome into the capability snapshot so the health check
+consumes it instead of guessing: pass
+`onExactAlarmFallbackUsed: capabilities.recordExactAlarmFallbackUsed` when
+constructing `NotificationRollingScheduler`. The callback fires once at the
+end of every successful `scheduleUpcoming()` call. Until the first call,
+`snapshot().exactAlarmFallbackUsed` is `null` (unknown — not "fallback never
+used"); recording is sticky, so a later exact success does not erase an
+earlier fallback.
+
 The scheduler audits the platform pending count on every call, so combined
 reminder and non-reminder notifications stay within the kit ceiling: iOS 60
 (a self-imposed margin under the hard 64 cap), Android 200 by default, and
@@ -247,14 +256,22 @@ default store is in memory.
 
 The honest queryable device signals are the notification permission status,
 `canScheduleExactNotifications()`, and battery-optimization state — there is
-no autostart-state API on any OEM. `snapshot()` reports all three without
-prompting (battery state is `null` when it cannot be queried, which means
-unknown, not off). `openReliabilitySettings()` runs the deep-link fallthrough
+no autostart-state API on any OEM, and no health screen may claim to report
+autostart state. `snapshot()` reports all three without prompting (battery
+state is `null` when it cannot be queried, which means unknown, not off),
+plus the recorded exact-alarm fallback (`null` until a rolling-window call
+is recorded, then `true`/`false`). `openReliabilitySettings()` runs the
+deep-link fallthrough
 chain for the detected brand — OEM autostart component when one is published
 evidence (the Samsung Never-sleeping-apps deeplink is the only official OEM
 deeplink), then battery optimization settings, then App Info — and returns
 every recorded attempt as data. Attempts are the authoritative record; logs
 are secondary. Transsion and OnePlus skip the component attempt entirely.
+Build the health-check screen from the snapshot plus the recorded attempts:
+render `null` battery/fallback states as unknown, and show which attempted
+target actually launched (the first attempt with `launched == true`). The
+example app's device-health page demonstrates this, including a rolling
+top-up action whose outcome feeds the snapshot via the callback above.
 Never declare `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` or `USE_EXACT_ALARM`;
 the safe default is `ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS`.
 

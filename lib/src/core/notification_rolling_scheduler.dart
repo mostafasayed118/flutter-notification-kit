@@ -268,11 +268,19 @@ class NotificationRollingScheduler {
   /// [samsungMaxPending] to 400; both must be positive. [store] defaults
   /// to in-memory; supply a [HiveReminderDeliveryStore] to persist
   /// expected/fired records across restarts.
+  ///
+  /// [onExactAlarmFallbackUsed], when supplied, is called once at the end
+  /// of every successful [scheduleUpcoming] with that call's
+  /// [RollingWindowResult.exactAlarmFallbackUsed] — wire it to
+  /// `DeviceCapabilityService.recordExactAlarmFallbackUsed` so the health
+  /// snapshot consumes the recorded fallback instead of leaving it
+  /// unknown.
   NotificationRollingScheduler({
     required LocalNotificationService service,
     ReminderDeliveryStore? store,
     NotificationLogger logger = const NoopNotificationLogger(),
     DateTime Function()? clock,
+    void Function(bool used)? onExactAlarmFallbackUsed,
     this.windowDays = 14,
     this.androidMaxPending = 200,
     this.samsungMaxPending = 400,
@@ -280,7 +288,8 @@ class NotificationRollingScheduler {
   }) : _service = service,
        _store = store ?? InMemoryReminderDeliveryStore(),
        _logger = logger,
-       _clock = clock ?? DateTime.now {
+       _clock = clock ?? DateTime.now,
+       _onExactAlarmFallbackUsed = onExactAlarmFallbackUsed {
     if (windowDays < 7 || windowDays > 14) {
       throw ArgumentError.value(
         windowDays,
@@ -323,6 +332,7 @@ class NotificationRollingScheduler {
   final ReminderDeliveryStore _store;
   final NotificationLogger _logger;
   final DateTime Function() _clock;
+  final void Function(bool used)? _onExactAlarmFallbackUsed;
 
   /// Pending cap for this platform/brand combination.
   int pendingCap({required bool isIOS, DeviceBrand? brand}) {
@@ -421,6 +431,8 @@ class NotificationRollingScheduler {
         ),
       );
     }
+
+    _onExactAlarmFallbackUsed?.call(exactAlarmFallbackUsed);
 
     return RollingWindowResult(
       scheduled: scheduled,

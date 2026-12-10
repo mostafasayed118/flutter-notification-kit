@@ -122,8 +122,30 @@ void main() {
       );
       expect(snapshot.batteryOptimizationIgnored, isTrue);
       expect(snapshot.exactAlarmsAllowed, isFalse);
+      expect(snapshot.exactAlarmFallbackUsed, isNull);
       expect(snapshot.deepLinkAttempts, isEmpty);
     });
+
+    test(
+      'carries the recorded exact-alarm fallback, stickily, once recorded',
+      () async {
+        messenger.setMockMethodCallHandler(_oemChannel, (
+          MethodCall call,
+        ) async {
+          return false;
+        });
+        final service = build(provider: () async => _info());
+
+        service.recordExactAlarmFallbackUsed(false);
+        expect((await service.snapshot()).exactAlarmFallbackUsed, isFalse);
+
+        service.recordExactAlarmFallbackUsed(true);
+        expect((await service.snapshot()).exactAlarmFallbackUsed, isTrue);
+
+        service.recordExactAlarmFallbackUsed(false);
+        expect((await service.snapshot()).exactAlarmFallbackUsed, isTrue);
+      },
+    );
 
     test('falls back to unknown identity when the provider throws', () async {
       messenger.setMockMethodCallHandler(_oemChannel, (MethodCall call) async {

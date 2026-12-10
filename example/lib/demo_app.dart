@@ -4,9 +4,11 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_notification_kit/flutter_notification_kit.dart';
+import 'package:flutter_notification_kit/src/core/notification_rolling_scheduler.dart';
 import 'package:flutter_notification_kit/src/data/datasources/mock_notification_remote_data_source.dart';
 
 import 'demo_notification_catalog.dart';
+import 'pages/device_health_page.dart';
 import 'pages/inbox_page.dart';
 import 'pages/notification_demo_page.dart';
 import 'pages/notification_link_page.dart';
@@ -20,6 +22,8 @@ class NotificationKitDemoApp extends StatefulWidget {
     required this.notificationService,
     required this.repository,
     this.mockRemote,
+    this.capabilities,
+    this.rollingScheduler,
   });
 
   /// Service used by the demo screen. The caller owns its lifecycle.
@@ -33,6 +37,12 @@ class NotificationKitDemoApp extends StatefulWidget {
   /// The demo page flips the flag on this instance. It is the same instance
   /// that [repository] was built with.
   final MockNotificationRemoteDataSource? mockRemote;
+
+  /// Device capability service for the health-check screen, when wired.
+  final DeviceCapabilityService? capabilities;
+
+  /// Rolling scheduler for the health-check demo top-up, when wired.
+  final NotificationRollingScheduler? rollingScheduler;
 
   @override
   State<NotificationKitDemoApp> createState() => _NotificationKitDemoAppState();
@@ -121,8 +131,20 @@ class _NotificationKitDemoAppState extends State<NotificationKitDemoApp> {
         service: widget.notificationService,
         repository: widget.repository,
         mockRemote: widget.mockRemote,
+        capabilities: widget.capabilities,
+        rollingScheduler: widget.rollingScheduler,
       ),
       onGenerateRoute: (RouteSettings settings) {
+        if (settings.name == DeviceHealthPage.routeName &&
+            widget.capabilities != null) {
+          return MaterialPageRoute<void>(
+            settings: settings,
+            builder: (BuildContext context) => DeviceHealthPage(
+              capabilities: widget.capabilities!,
+              rollingScheduler: widget.rollingScheduler,
+            ),
+          );
+        }
         if (settings.name == InboxPage.routeName) {
           return MaterialPageRoute<void>(
             settings: settings,

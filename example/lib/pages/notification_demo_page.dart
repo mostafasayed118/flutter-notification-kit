@@ -2,9 +2,11 @@
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_notification_kit/flutter_notification_kit.dart';
+import 'package:flutter_notification_kit/src/core/notification_rolling_scheduler.dart';
 import 'package:flutter_notification_kit/src/data/datasources/mock_notification_remote_data_source.dart';
 
 import '../demo_notification_catalog.dart';
+import 'device_health_page.dart';
 import 'inbox_page.dart';
 
 /// Debug screen that fires each of the 13 demo notification types.
@@ -18,6 +20,8 @@ class NotificationDemoPage extends StatefulWidget {
     required this.service,
     required this.repository,
     this.mockRemote,
+    this.capabilities,
+    this.rollingScheduler,
   });
 
   /// Local notification service under test.
@@ -30,6 +34,12 @@ class NotificationDemoPage extends StatefulWidget {
   ///
   /// The demo passes the same instance that the repository was built with.
   final MockNotificationRemoteDataSource? mockRemote;
+
+  /// Device capability service for the health-check screen, when wired.
+  final DeviceCapabilityService? capabilities;
+
+  /// Rolling scheduler handed to the health-check screen, when wired.
+  final NotificationRollingScheduler? rollingScheduler;
 
   @override
   State<NotificationDemoPage> createState() => _NotificationDemoPageState();
@@ -211,6 +221,10 @@ class _NotificationDemoPageState extends State<NotificationDemoPage> {
     }
   }
 
+  Future<void> _openHealth() async {
+    await Navigator.of(context).pushNamed(DeviceHealthPage.routeName);
+  }
+
   Future<void> _openInbox() async {
     await Navigator.of(context).pushNamed(InboxPage.routeName);
     if (mounted) {
@@ -242,6 +256,13 @@ class _NotificationDemoPageState extends State<NotificationDemoPage> {
       appBar: AppBar(
         title: const Text('Notification kit demo'),
         actions: <Widget>[
+          if (widget.capabilities != null)
+            IconButton(
+              key: const Key('open-health'),
+              tooltip: 'Device health',
+              onPressed: _openHealth,
+              icon: const Icon(Icons.health_and_safety_outlined),
+            ),
           IconButton(
             key: const Key('open-inbox'),
             tooltip: 'Open inbox',
