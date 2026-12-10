@@ -22,6 +22,12 @@ import io.flutter.plugin.common.MethodChannel
  * deeplink) -> battery optimization settings -> App Info. Transsion and
  * OnePlus deliberately skip the component attempt: no reliable component
  * is published for them (see docs/internal/oem-notification-scenarios).
+ *
+ * `openOemSettingsDestination` answers one targeted destination at a time
+ * (per-item health-screen buttons): `oemAutostart` launches only the OEM
+ * component (or the Samsung deeplink), `batteryOptimization` launches the
+ * battery settings list and falls back to App Info only when that page
+ * cannot be opened, and `appInfo` launches App Info only.
  */
 class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -40,6 +46,16 @@ class MainActivity : FlutterActivity() {
                                     ),
                             ),
                         )
+                    "openOemSettingsDestination" ->
+                        result.success(
+                            mapOf(
+                                "attempts" to
+                                    openSettingsDestination(
+                                        call.argument<String>("brand"),
+                                        call.argument<String>("destination"),
+                                    ),
+                            ),
+                        )
                     else -> result.notImplemented()
                 }
             }
@@ -51,67 +67,94 @@ class MainActivity : FlutterActivity() {
         return powerManager?.isIgnoringBatteryOptimizations(packageName)
     }
 
+    private fun launchAttempt(
+        attempts: MutableList<Map<String, Any?>>,
+        intent: Intent,
+        step: String,
+        target: String,
+    ): Boolean {
+        val resolved =
+            try {
+                packageManager.resolveActivity(intent, 0) != null
+            } catch (error: Exception) {
+                false
+            }
+        var launched = false
+        var error: String? = null
+        if (resolved) {
+            try {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(intent)
+                launched = true
+            } catch (failure: ActivityNotFoundException) {
+                error = failure.message
+            } catch (failure: Exception) {
+                error = failure.message
+            }
+        } else {
+            error = "no activity resolved the intent"
+        }
+        attempts.add(
+            mapOf(
+                "step" to step,
+                "target" to target,
+                "resolved" to resolved,
+                "launched" to launched,
+                "error" to error,
+            ),
+        )
+        return launched
+    }
+
+    private fun batterySettingsIntent() =
+        Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+
+    private fun appInfoIntent() =
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.fromParts("package", packageName, null)
+        }
+
+    private fun samsungDeeplinkIntent() =
+        Intent(SAMSUNG_ACTION).apply {
+            setPackage(SAMSUNG_PACKAGE)
+            putExtra("activity_type", 2)
+        }
+
     private fun openReliabilitySettings(brand: String?): List<Map<String, Any?>> {
         val attempts = mutableListOf<Map<String, Any?>>()
 
-        fun launch(intent: Intent, step: String, target: String): Boolean {
-            val resolved =
-                try {
-                    packageManager.resolveActivity(intent, 0) != null
-                } catch (error: Exception) {
-                    false
-                }
-            var launched = false
-            var error: String? = null
-            if (resolved) {
-                try {
-                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    startActivity(intent)
-                    launched = true
-                } catch (failure: ActivityNotFoundException) {
-                    error = failure.message
-                } catch (failure: Exception) {
-                    error = failure.message
-                }
-            } else {
-                error = "no activity resolved the intent"
-            }
-            attempts.add(
-                mapOf(
-                    "step" to step,
-                    "target" to target,
-                    "resolved" to resolved,
-                    "launched" to launched,
-                    "error" to error,
-                ),
-            )
-            return launched
-        }
-
         if (brand == "samsung") {
-            val intent =
-                Intent(SAMSUNG_ACTION).apply {
-                    setPackage(SAMSUNG_PACKAGE)
-                    putExtra("activity_type", 2)
-                }
-            if (launch(intent, "samsung_deeplink", SAMSUNG_ACTION)) {
+            if (
+                launchAttempt(
+                    attempts,
+                    samsungDeeplinkIntent(),
+                    "samsung_deeplink",
+                    SAMSUNG_ACTION,
+                )
+            ) {
                 return attempts
             }
         } else {
             val component = componentForBrand(brand)
             if (component != null) {
-                val intent = Intent().setComponent(component)
                 val target = "${component.packageName}/${component.className}"
-                if (launch(intent, "oem_component", target)) {
+                if (
+                    launchAttempt(
+                        attempts,
+                        Intent().setComponent(component),
+                        "oem_component",
+                        target,
+                    )
+                ) {
                     return attempts
                 }
             }
         }
 
-        val batteryIntent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
         if (
-            launch(
-                batteryIntent,
+            launchAttempt(
+                attempts,
+                batterySettingsIntent(),
                 "battery_optimization_settings",
                 Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS,
             )
@@ -119,15 +162,79 @@ class MainActivity : FlutterActivity() {
             return attempts
         }
 
-        val appInfoIntent =
-            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                data = Uri.fromParts("package", packageName, null)
-            }
-        launch(
-            appInfoIntent,
+        launchAttempt(
+            attempts,
+            appInfoIntent(),
             "app_info",
             Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
         )
+        return attempts
+    }
+
+    private fun openSettingsDestination(
+        brand: String?,
+        destination: String?,
+    ): List<Map<String, Any?>> {
+        val attempts = mutableListOf<Map<String, Any?>>()
+        when (destination) {
+            "oemAutostart" -> {
+                if (brand == "samsung") {
+                    launchAttempt(
+                        attempts,
+                        samsungDeeplinkIntent(),
+                        "samsung_deeplink",
+                        SAMSUNG_ACTION,
+                    )
+                } else {
+                    val component = componentForBrand(brand)
+                    if (component == null) {
+                        attempts.add(
+                            mapOf(
+                                "step" to "oem_component",
+                                "target" to "",
+                                "resolved" to false,
+                                "launched" to false,
+                                "error" to "no component for brand",
+                            ),
+                        )
+                    } else {
+                        val target =
+                            "${component.packageName}/${component.className}"
+                        launchAttempt(
+                            attempts,
+                            Intent().setComponent(component),
+                            "oem_component",
+                            target,
+                        )
+                    }
+                }
+            }
+            "batteryOptimization" -> {
+                if (
+                    !launchAttempt(
+                        attempts,
+                        batterySettingsIntent(),
+                        "battery_optimization_settings",
+                        Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS,
+                    )
+                ) {
+                    launchAttempt(
+                        attempts,
+                        appInfoIntent(),
+                        "app_info",
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    )
+                }
+            }
+            else -> {
+                launchAttempt(
+                    attempts,
+                    appInfoIntent(),
+                    "app_info",
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                )
+            }
+        }
         return attempts
     }
 

@@ -1,9 +1,11 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_notification_kit/flutter_notification_kit.dart';
 import 'package:flutter_notification_kit/src/core/device_capability.dart';
+import 'package:flutter_notification_kit/src/core/notification_rolling_scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/fake_local_notification_service.dart';
+import '../helpers/notification_fixtures.dart';
 import '../helpers/test_notification_logger.dart';
 
 const MethodChannel _oemChannel = MethodChannel('test/oem_settings');
@@ -233,6 +235,114 @@ void main() {
         expect(snapshot.sdkInt, isNull);
       },
     );
+  });
+
+  group('fallback wiring', () {
+    test(
+      'snapshot stays null after an exact schedule and records a real fallback',
+      () async {
+        messenger.setMockMethodCallHandler(_oemChannel, (
+          MethodCall call,
+        ) async {
+          return false;
+        });
+        final service = build(provider: () async => _info());
+        final exactScheduler = NotificationRollingScheduler(
+          service: notifications,
+          onExactAlarmFallbackUsed: service.recordExactAlarmFallbackUsed,
+        );
+        final reminder = ScheduledAppNotification(
+          notification: buildNotification(id: 'wire-1'),
+          scheduledAt: DateTime.now().add(const Duration(days: 1)),
+        );
+
+        await exactScheduler.scheduleUpcoming(<ScheduledAppNotification>[
+          reminder,
+        ], isIOS: false);
+        expect((await service.snapshot()).exactAlarmFallbackUsed, isNull);
+
+        notifications.exactDenied = true;
+        notifications.pendingIds.clear();
+        final deniedScheduler = NotificationRollingScheduler(
+          service: notifications,
+          onExactAlarmFallbackUsed: service.recordExactAlarmFallbackUsed,
+        );
+        await deniedScheduler.scheduleUpcoming(<ScheduledAppNotification>[
+          reminder,
+        ], isIOS: false);
+        expect((await service.snapshot()).exactAlarmFallbackUsed, isTrue);
+      },
+    );
+  });
+
+  group('openSettings', () {
+    test('passes the destination and parses targeted attempts', () async {
+      Object? destinationArgument;
+      Object? brandArgument;
+      messenger.setMockMethodCallHandler(_oemChannel, (MethodCall call) async {
+        if (call.method == 'openOemSettingsDestination') {
+          final arguments = call.arguments as Map<Object?, Object?>;
+          brandArgument = arguments['brand'];
+          destinationArgument = arguments['destination'];
+          return <String, Object?>{
+            'attempts': <Object?>[
+              <String, Object?>{
+                'step': 'battery_optimization_settings',
+                'target':
+                    'android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS',
+                'resolved': true,
+                'launched': true,
+              },
+            ],
+          };
+        }
+        return null;
+      });
+      final service = build(provider: () async => _info());
+
+      final attempts = await service.openSettings(
+        OemSettingsDestination.batteryOptimization,
+      );
+
+      expect(brandArgument, 'samsung');
+      expect(destinationArgument, 'batteryOptimization');
+      expect(attempts, hasLength(1));
+      expect(attempts.single.step, 'battery_optimization_settings');
+      expect(attempts.single.launched, isTrue);
+      expect(service.lastDeepLinkAttempts, attempts);
+      expect((await service.snapshot()).deepLinkAttempts, attempts);
+    });
+
+    test('synthesizes a failed attempt without a handler', () async {
+      final service = build(provider: () async => _info());
+
+      final attempts = await service.openSettings(
+        OemSettingsDestination.appInfo,
+      );
+
+      expect(attempts, hasLength(1));
+      expect(attempts.single.step, 'app_info');
+      expect(
+        attempts.single.target,
+        'android.settings.APPLICATION_DETAILS_SETTINGS',
+      );
+      expect(attempts.single.error, 'platform channel unavailable');
+    });
+
+    test('synthesizes a failed attempt on a platform error', () async {
+      messenger.setMockMethodCallHandler(_oemChannel, (MethodCall call) async {
+        throw PlatformException(code: 'dest_fail');
+      });
+      final service = build(provider: () async => _info());
+
+      final attempts = await service.openSettings(
+        OemSettingsDestination.oemAutostart,
+      );
+
+      expect(attempts.single.step, 'oem_component');
+      expect(attempts.single.target, '');
+      expect(attempts.single.error, 'dest_fail');
+    });
   });
 
   group('openReliabilitySettings', () {

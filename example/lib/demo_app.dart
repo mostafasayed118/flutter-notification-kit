@@ -8,6 +8,7 @@ import 'package:flutter_notification_kit/src/core/notification_rolling_scheduler
 import 'package:flutter_notification_kit/src/data/datasources/mock_notification_remote_data_source.dart';
 
 import 'demo_notification_catalog.dart';
+import 'pages/brand_reliability_checklist_page.dart';
 import 'pages/device_health_page.dart';
 import 'pages/inbox_page.dart';
 import 'pages/notification_demo_page.dart';
@@ -142,6 +143,16 @@ class _NotificationKitDemoAppState extends State<NotificationKitDemoApp> {
             builder: (BuildContext context) => DeviceHealthPage(
               capabilities: widget.capabilities!,
               rollingScheduler: widget.rollingScheduler,
+              notificationService: widget.notificationService,
+            ),
+          );
+        }
+        if (settings.name == BrandReliabilityChecklistPage.routeName &&
+            widget.capabilities != null) {
+          return MaterialPageRoute<void>(
+            settings: settings,
+            builder: (BuildContext context) => BrandReliabilityChecklistPage(
+              capabilities: widget.capabilities!,
             ),
           );
         }

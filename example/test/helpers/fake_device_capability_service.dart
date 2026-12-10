@@ -68,4 +68,19 @@ class FakeDeviceCapabilityService implements DeviceCapabilityService {
     }
     return List<OemDeepLinkAttempt>.of(attempts);
   }
+
+  final List<OemSettingsDestination> openedDestinations =
+      <OemSettingsDestination>[];
+
+  @override
+  Future<List<OemDeepLinkAttempt>> openSettings(
+    OemSettingsDestination destination,
+  ) async {
+    openedDestinations.add(destination);
+    final error = openError;
+    if (error != null) {
+      throw error;
+    }
+    return List<OemDeepLinkAttempt>.of(attempts);
+  }
 }

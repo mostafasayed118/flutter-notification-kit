@@ -236,9 +236,11 @@ final missed = result.missedReminders; // Expected but never observed fired.
 Wire the scheduler outcome into the capability snapshot so the health check
 consumes it instead of guessing: pass
 `onExactAlarmFallbackUsed: capabilities.recordExactAlarmFallbackUsed` when
-constructing `NotificationRollingScheduler`. The callback fires once at the
-end of every successful `scheduleUpcoming()` call. Until the first call,
-`snapshot().exactAlarmFallbackUsed` is `null` (unknown — not "fallback never
+constructing `NotificationRollingScheduler`. The callback fires only when a
+`scheduleUpcoming()` pass actually fell back to inexact scheduling (exact
+alarms denied) — never on a normal exact schedule and never on a failed
+one — so until a real fallback happens
+`snapshot().exactAlarmFallbackUsed` stays `null` (unknown — not "fallback never
 used"); recording is sticky, so a later exact success does not erase an
 earlier fallback.
 

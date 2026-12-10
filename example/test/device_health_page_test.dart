@@ -1,6 +1,6 @@
 // ignore_for_file: implementation_imports
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_notification_kit/flutter_notification_kit.dart';
 import 'package:flutter_notification_kit/src/core/notification_rolling_scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,15 +13,24 @@ Future<void> pumpHealth(
   WidgetTester tester,
   FakeDeviceCapabilityService capabilities, {
   NotificationRollingScheduler? rollingScheduler,
+  LocalNotificationService? notificationService,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
       home: DeviceHealthPage(
         capabilities: capabilities,
         rollingScheduler: rollingScheduler,
+        notificationService: notificationService,
       ),
     ),
   );
+  await tester.pumpAndSettle();
+}
+
+Future<void> tapVisible(WidgetTester tester, Key key) async {
+  await tester.ensureVisible(find.byKey(key));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(key));
   await tester.pumpAndSettle();
 }
 
@@ -186,8 +195,7 @@ void main() {
       ];
 
     await pumpHealth(tester, capabilities);
-    await tester.tap(find.byKey(const Key('health-open-reliability')));
-    await tester.pumpAndSettle();
+    await tapVisible(tester, const Key('health-open-reliability'));
 
     expect(capabilities.openCalls, 1);
     expect(capabilities.snapshotCalls, greaterThanOrEqualTo(2));
@@ -219,8 +227,7 @@ void main() {
     expect(find.byKey(const Key('health-topup')), findsOneWidget);
     expect(capabilities.recordedFallback, isNull);
 
-    await tester.tap(find.byKey(const Key('health-topup')));
-    await tester.pumpAndSettle();
+    await tapVisible(tester, const Key('health-topup'));
 
     expect(capabilities.recordedFallbackCalls, <bool>[true]);
     expect(capabilities.recordedFallback, isTrue);
@@ -242,5 +249,114 @@ void main() {
       find.byKey(const Key('health-missed-health-missed-one')),
       findsOneWidget,
     );
+  });
+
+  testWidgets('per-item settings buttons open their destinations', (
+    WidgetTester tester,
+  ) async {
+    final capabilities = FakeDeviceCapabilityService();
+    final service = FakeLocalNotificationService();
+
+    await pumpHealth(tester, capabilities, notificationService: service);
+
+    await tapVisible(tester, const Key('health-open-permission'));
+    expect(service.openSettingsCalls, 1);
+
+    await tapVisible(tester, const Key('health-open-exact'));
+    expect(service.exactRequestCalls, 1);
+
+    await tapVisible(tester, const Key('health-open-battery'));
+    expect(
+      capabilities.openedDestinations,
+      contains(OemSettingsDestination.batteryOptimization),
+    );
+
+    await tapVisible(tester, const Key('health-open-autostart'));
+    expect(
+      capabilities.openedDestinations,
+      contains(OemSettingsDestination.oemAutostart),
+    );
+  });
+
+  testWidgets('permission and exact buttons hidden without the service', (
+    WidgetTester tester,
+  ) async {
+    await pumpHealth(tester, FakeDeviceCapabilityService());
+
+    expect(find.byKey(const Key('health-open-permission')), findsNothing);
+    expect(find.byKey(const Key('health-open-exact')), findsNothing);
+    expect(find.byKey(const Key('health-open-battery')), findsOneWidget);
+    expect(find.byKey(const Key('health-open-autostart')), findsOneWidget);
+  });
+
+  testWidgets('transsion autostart button goes to App Info', (
+    WidgetTester tester,
+  ) async {
+    final capabilities = FakeDeviceCapabilityService(
+      brand: DeviceBrand.transsion,
+      manufacturer: 'TECNO',
+    );
+    final service = FakeLocalNotificationService();
+
+    await pumpHealth(tester, capabilities, notificationService: service);
+
+    await tapVisible(tester, const Key('health-open-autostart'));
+
+    expect(capabilities.openedDestinations, <OemSettingsDestination>[
+      OemSettingsDestination.appInfo,
+    ]);
+  });
+
+  testWidgets('guidance re-surfaces when permission is revoked later', (
+    WidgetTester tester,
+  ) async {
+    final capabilities = FakeDeviceCapabilityService();
+
+    await pumpHealth(tester, capabilities);
+    expect(find.byKey(const Key('health-guidance')), findsNothing);
+
+    capabilities.permission = NotificationPermissionStatus.denied;
+    await tapVisible(tester, const Key('health-refresh'));
+
+    expect(find.byKey(const Key('health-guidance')), findsOneWidget);
+    expect(find.byKey(const Key('health-open-checklist')), findsOneWidget);
+  });
+
+  testWidgets('a detected miss surfaces the checklist guidance', (
+    WidgetTester tester,
+  ) async {
+    final service = FakeLocalNotificationService();
+    final capabilities = FakeDeviceCapabilityService();
+    final store = InMemoryReminderDeliveryStore();
+    await store.upsert(
+      ReminderDeliveryRecord(
+        notificationId: 999002,
+        reminderId: 'missed-checklist-one',
+        expectedAt: DateTime.now().subtract(const Duration(hours: 3)),
+      ),
+    );
+    final scheduler = NotificationRollingScheduler(
+      service: service,
+      store: store,
+      onExactAlarmFallbackUsed: capabilities.recordExactAlarmFallbackUsed,
+    );
+
+    await pumpHealth(
+      tester,
+      capabilities,
+      rollingScheduler: scheduler,
+      notificationService: service,
+    );
+
+    expect(find.byKey(const Key('health-guidance')), findsOneWidget);
+    expect(find.byKey(const Key('health-open-checklist')), findsOneWidget);
+    expect(find.text('Missed reminders: 1'), findsOneWidget);
+    expect(
+      find.byKey(const Key('health-missed-missed-checklist-one')),
+      findsOneWidget,
+    );
+
+    await tapVisible(tester, const Key('health-open-checklist'));
+    expect(find.text('قائمة موثوقية الجهاز'), findsOneWidget);
   });
 }

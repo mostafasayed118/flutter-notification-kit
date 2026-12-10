@@ -269,12 +269,15 @@ class NotificationRollingScheduler {
   /// to in-memory; supply a [HiveReminderDeliveryStore] to persist
   /// expected/fired records across restarts.
   ///
-  /// [onExactAlarmFallbackUsed], when supplied, is called once at the end
-  /// of every successful [scheduleUpcoming] with that call's
-  /// [RollingWindowResult.exactAlarmFallbackUsed] — wire it to
+  /// [onExactAlarmFallbackUsed], when supplied, is invoked **only** when
+  /// an exact alarm was denied/unavailable on this pass and an inexact
+  /// schedule was used instead — exactly once per [scheduleUpcoming] call
+  /// that falls back, with `true`. It never fires on a normal exact
+  /// schedule and never on a failed schedule. Wire it to
   /// `DeviceCapabilityService.recordExactAlarmFallbackUsed` so the health
   /// snapshot consumes the recorded fallback instead of leaving it
-  /// unknown.
+  /// unknown; because it does not fire on exact success, the snapshot
+  /// stays `null` (not recorded) until a real fallback happens.
   NotificationRollingScheduler({
     required LocalNotificationService service,
     ReminderDeliveryStore? store,
@@ -403,6 +406,7 @@ class NotificationRollingScheduler {
 
     var requireExact = true;
     var exactAlarmFallbackUsed = false;
+    var fallbackReported = false;
     final scheduled = <ScheduledAppNotification>[];
     for (final reminder in toSchedule) {
       try {
@@ -418,6 +422,10 @@ class NotificationRollingScheduler {
             error,
           );
           await _service.schedule(reminder, requireExactAlarm: false);
+          if (!fallbackReported) {
+            fallbackReported = true;
+            _onExactAlarmFallbackUsed?.call(true);
+          }
         } else {
           rethrow;
         }
@@ -431,8 +439,6 @@ class NotificationRollingScheduler {
         ),
       );
     }
-
-    _onExactAlarmFallbackUsed?.call(exactAlarmFallbackUsed);
 
     return RollingWindowResult(
       scheduled: scheduled,

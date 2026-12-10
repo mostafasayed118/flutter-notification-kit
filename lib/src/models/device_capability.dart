@@ -3,6 +3,27 @@ import 'package:equatable/equatable.dart';
 import 'device_brand.dart';
 import 'notification_permission_status.dart';
 
+/// One targeted reliability-settings destination.
+///
+/// Unlike the full fallthrough chain, each destination is attempted on its
+/// own (the battery destination falls back to App Info only when the
+/// battery-settings page cannot be opened), so per-item health-screen
+/// buttons open the page they label.
+enum OemSettingsDestination {
+  /// OEM autostart screen when the brand has one (Samsung: the official
+  /// Never-sleeping-apps deeplink). Brands without a component record a
+  /// failed attempt and launch nothing.
+  oemAutostart,
+
+  /// System battery-optimization settings list
+  /// (`ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS`).
+  batteryOptimization,
+
+  /// App Info page for this app
+  /// (`ACTION_APPLICATION_DETAILS_SETTINGS`).
+  appInfo,
+}
+
 /// Raw device identity strings as reported by the platform.
 ///
 /// Kept separate from [DeviceBrand] detection so the raw values stay
@@ -131,8 +152,9 @@ class DeviceHealthSnapshot extends Equatable {
   /// from the rolling scheduler's `onExactAlarmFallbackUsed` callback.
   final bool? exactAlarmFallbackUsed;
 
-  /// Recorded deep-link attempts from the most recent
-  /// `openReliabilitySettings()` call (empty until one is made).
+  /// Recorded deep-link attempts from the most recent settings-opening
+  /// call (`openReliabilitySettings()` or `openSettings()`, empty until
+  /// one is made).
   final List<OemDeepLinkAttempt> deepLinkAttempts;
 
   @override

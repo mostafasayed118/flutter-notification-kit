@@ -44,6 +44,15 @@ abstract interface class DeviceCapabilityService {
   /// the component attempt entirely. A failed attempt never blocks the
   /// chain and is never thrown to the caller.
   Future<List<OemDeepLinkAttempt>> openReliabilitySettings();
+
+  /// Attempts one targeted [OemSettingsDestination] and returns every
+  /// recorded attempt. Per-item health-screen buttons use this so each
+  /// button opens the page it labels. Attempts replace the recorded
+  /// attempts on the next snapshot. Never throws to the caller: without a
+  /// host handler one recorded failed attempt is returned.
+  Future<List<OemDeepLinkAttempt>> openSettings(
+    OemSettingsDestination destination,
+  );
 }
 
 /// [DeviceCapabilityService] backed by `device_info_plus`, the kit's
@@ -157,23 +166,13 @@ class DefaultDeviceCapabilityService implements DeviceCapabilityService {
       );
       final attempts = _parseAttempts(result?['attempts']);
       _lastDeepLinkAttempts = attempts;
-      for (final attempt in attempts) {
-        if (!attempt.launched) {
-          _logger.warning(
-            'Reliability deep-link attempt did not launch: '
-            '${attempt.step} -> ${attempt.target}',
-            attempt.error,
-          );
-        }
-      }
+      _logFailedAttempts(attempts);
       return attempts;
     } on MissingPluginException {
-      const attempts = <OemDeepLinkAttempt>[
-        OemDeepLinkAttempt(
+      final attempts = <OemDeepLinkAttempt>[
+        _synthesizedFailure(
           step: 'app_info',
           target: 'android.settings.APPLICATION_DETAILS_SETTINGS',
-          resolved: false,
-          launched: false,
           error: 'platform channel unavailable',
         ),
       ];
@@ -184,17 +183,99 @@ class DefaultDeviceCapabilityService implements DeviceCapabilityService {
       return attempts;
     } on PlatformException catch (error) {
       final attempts = <OemDeepLinkAttempt>[
-        OemDeepLinkAttempt(
+        _synthesizedFailure(
           step: 'app_info',
           target: 'android.settings.APPLICATION_DETAILS_SETTINGS',
-          resolved: false,
-          launched: false,
           error: error.message ?? error.code,
         ),
       ];
       _lastDeepLinkAttempts = attempts;
       _logger.warning('Reliability deep-link channel failed.', error);
       return attempts;
+    }
+  }
+
+  @override
+  Future<List<OemDeepLinkAttempt>> openSettings(
+    OemSettingsDestination destination,
+  ) async {
+    final info = await _info();
+    final brand = detectDeviceBrand(
+      brand: info.brand,
+      manufacturer: info.manufacturer,
+    );
+    final step = switch (destination) {
+      OemSettingsDestination.oemAutostart => 'oem_component',
+      OemSettingsDestination.batteryOptimization =>
+        'battery_optimization_settings',
+      OemSettingsDestination.appInfo => 'app_info',
+    };
+    final target = switch (destination) {
+      OemSettingsDestination.oemAutostart => '',
+      OemSettingsDestination.batteryOptimization =>
+        'android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS',
+      OemSettingsDestination.appInfo =>
+        'android.settings.APPLICATION_DETAILS_SETTINGS',
+    };
+    try {
+      final result = await _channel.invokeMapMethod<String, Object?>(
+        'openOemSettingsDestination',
+        <String, Object?>{'brand': brand.name, 'destination': destination.name},
+      );
+      final attempts = _parseAttempts(result?['attempts']);
+      _lastDeepLinkAttempts = attempts;
+      _logFailedAttempts(attempts);
+      return attempts;
+    } on MissingPluginException {
+      final attempts = <OemDeepLinkAttempt>[
+        _synthesizedFailure(
+          step: step,
+          target: target,
+          error: 'platform channel unavailable',
+        ),
+      ];
+      _lastDeepLinkAttempts = attempts;
+      _logger.warning(
+        'OEM settings channel unavailable; no settings page opened.',
+      );
+      return attempts;
+    } on PlatformException catch (error) {
+      final attempts = <OemDeepLinkAttempt>[
+        _synthesizedFailure(
+          step: step,
+          target: target,
+          error: error.message ?? error.code,
+        ),
+      ];
+      _lastDeepLinkAttempts = attempts;
+      _logger.warning('Reliability deep-link channel failed.', error);
+      return attempts;
+    }
+  }
+
+  OemDeepLinkAttempt _synthesizedFailure({
+    required String step,
+    required String target,
+    required String error,
+  }) {
+    return OemDeepLinkAttempt(
+      step: step,
+      target: target,
+      resolved: false,
+      launched: false,
+      error: error,
+    );
+  }
+
+  void _logFailedAttempts(List<OemDeepLinkAttempt> attempts) {
+    for (final attempt in attempts) {
+      if (!attempt.launched) {
+        _logger.warning(
+          'Reliability deep-link attempt did not launch: '
+          '${attempt.step} -> ${attempt.target}',
+          attempt.error,
+        );
+      }
     }
   }
 

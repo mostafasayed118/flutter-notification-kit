@@ -3,11 +3,12 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_notification_kit/flutter_notification_kit.dart';
 import 'package:flutter_notification_kit/src/core/notification_rolling_scheduler.dart';
 
 import '../demo_notification_catalog.dart';
+import 'brand_reliability_checklist_page.dart';
 
 /// Health-check screen for notification reliability (Phase 4).
 ///
@@ -19,10 +20,10 @@ import '../demo_notification_catalog.dart';
 /// Honesty rules rendered here:
 /// - Battery state `null` means "could not be queried", never "off".
 /// - Exact-alarm fallback `null` means "not recorded yet", never "fallback
-///   never used". The rolling scheduler reports its outcome through the
-///   `onExactAlarmFallbackUsed` callback (wired to
-///   `recordExactAlarmFallbackUsed` in `main.dart`), so after a top-up the
-///   snapshot consumes the recorded fallback.
+///   never used". The rolling scheduler invokes
+///   `onExactAlarmFallbackUsed` only on the inexact-fallback path (wired to
+///   `recordExactAlarmFallbackUsed` in `main.dart`), so the snapshot stays
+///   `null` until a real fallback is recorded.
 /// - Community OEM components are not verified on device; deep links are
 ///   compiled + contract-tested only (see the coverage report). The screen
 ///   therefore shows recorded attempts as facts, not as guarantees.
@@ -32,6 +33,7 @@ class DeviceHealthPage extends StatefulWidget {
     super.key,
     required this.capabilities,
     this.rollingScheduler,
+    this.notificationService,
   });
 
   /// Route used by the demo navigator.
@@ -42,6 +44,10 @@ class DeviceHealthPage extends StatefulWidget {
 
   /// Optional rolling scheduler used by the demo top-up action.
   final NotificationRollingScheduler? rollingScheduler;
+
+  /// Optional notification service for the per-item permission and
+  /// exact-alarm settings buttons. When null those buttons are hidden.
+  final LocalNotificationService? notificationService;
 
   @override
   State<DeviceHealthPage> createState() => _DeviceHealthPageState();
@@ -68,11 +74,21 @@ class _DeviceHealthPageState extends State<DeviceHealthPage> {
     });
     try {
       final snapshot = await widget.capabilities.snapshot();
+      List<ReminderDeliveryRecord> missed = _missed;
+      final scheduler = widget.rollingScheduler;
+      if (scheduler != null) {
+        try {
+          missed = await scheduler.missedReminders();
+        } catch (_) {
+          // Missed-reminder detection is best-effort on load.
+        }
+      }
       if (!mounted) {
         return;
       }
       setState(() {
         _snapshot = snapshot;
+        _missed = missed;
         _loading = false;
       });
     } catch (error) {
@@ -99,6 +115,66 @@ class _DeviceHealthPageState extends State<DeviceHealthPage> {
         setState(() => _busy = false);
       }
     }
+    await _refresh();
+  }
+
+  Future<void> _openDestination(OemSettingsDestination destination) async {
+    setState(() => _busy = true);
+    try {
+      await widget.capabilities.openSettings(destination);
+    } catch (error) {
+      _showMessage('Could not open settings.');
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+      }
+    }
+    await _refresh();
+  }
+
+  Future<void> _openPermissionSettings() async {
+    final service = widget.notificationService;
+    if (service == null) {
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await service.openNotificationSettings();
+    } catch (error) {
+      _showMessage('Could not open notification settings.');
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+      }
+    }
+    await _refresh();
+  }
+
+  Future<void> _openExactSettings() async {
+    final service = widget.notificationService;
+    if (service == null) {
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await service.requestExactAlarmsPermission();
+    } catch (error) {
+      _showMessage('Could not open exact alarm settings.');
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+      }
+    }
+    await _refresh();
+  }
+
+  Future<void> _openChecklist() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) =>
+            BrandReliabilityChecklistPage(capabilities: widget.capabilities),
+      ),
+    );
     await _refresh();
   }
 
@@ -151,6 +227,31 @@ class _DeviceHealthPageState extends State<DeviceHealthPage> {
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
   }
+
+  /// Guidance is gated on the live snapshot re-read (plus the detector),
+  /// never a one-time onboarding flag: a permission revoked later makes
+  /// this true again on the next refresh.
+  bool _needsGuidance(DeviceHealthSnapshot snapshot) =>
+      snapshot.notificationPermission != NotificationPermissionStatus.granted ||
+      !snapshot.exactAlarmsAllowed ||
+      snapshot.batteryOptimizationIgnored != true ||
+      snapshot.exactAlarmFallbackUsed == true ||
+      _missed.isNotEmpty;
+
+  OemSettingsDestination _autostartDestination(DeviceHealthSnapshot snapshot) =>
+      switch (snapshot.brand) {
+        DeviceBrand.transsion ||
+        DeviceBrand.oneplus => OemSettingsDestination.appInfo,
+        _ => OemSettingsDestination.oemAutostart,
+      };
+
+  String _autostartLabel(DeviceHealthSnapshot snapshot) =>
+      switch (snapshot.brand) {
+        DeviceBrand.transsion || DeviceBrand.oneplus =>
+          'Autostart guidance (App info — manual steps in checklist)',
+        DeviceBrand.samsung => 'Never sleeping apps (Samsung)',
+        _ => 'OEM autostart settings',
+      };
 
   String _permissionLabel(NotificationPermissionStatus status) =>
       switch (status) {
@@ -245,6 +346,69 @@ class _DeviceHealthPageState extends State<DeviceHealthPage> {
                 ? 'Schedule the rolling window to record an outcome.'
                 : null,
           ),
+          if (_needsGuidance(snapshot)) ...<Widget>[
+            const SizedBox(height: 16),
+            Card(
+              key: const Key('health-guidance'),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Text(
+                      _missed.isNotEmpty
+                          ? 'A reminder was missed. Settings can revert '
+                                'after updates, so check the brand '
+                                'reliability steps again.'
+                          : 'Check the reliability settings for this '
+                                'device so reminders arrive on time.',
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                    const SizedBox(height: 8),
+                    FilledButton.tonal(
+                      key: const Key('health-open-checklist'),
+                      onPressed: _busy ? null : _openChecklist,
+                      child: const Text('Brand reliability checklist'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: 16),
+          Text('Settings', style: theme.textTheme.titleMedium),
+          const SizedBox(height: 8),
+          if (widget.notificationService != null) ...<Widget>[
+            FilledButton.tonal(
+              key: const Key('health-open-permission'),
+              onPressed: _busy ? null : _openPermissionSettings,
+              child: const Text('Notification settings'),
+            ),
+            const SizedBox(height: 8),
+            FilledButton.tonal(
+              key: const Key('health-open-exact'),
+              onPressed: _busy ? null : _openExactSettings,
+              child: const Text('Exact alarms and reminders'),
+            ),
+            const SizedBox(height: 8),
+          ],
+          FilledButton.tonal(
+            key: const Key('health-open-battery'),
+            onPressed: _busy
+                ? null
+                : () => _openDestination(
+                    OemSettingsDestination.batteryOptimization,
+                  ),
+            child: const Text('Battery optimization settings'),
+          ),
+          const SizedBox(height: 8),
+          FilledButton.tonal(
+            key: const Key('health-open-autostart'),
+            onPressed: _busy
+                ? null
+                : () => _openDestination(_autostartDestination(snapshot)),
+            child: Text(_autostartLabel(snapshot)),
+          ),
           const SizedBox(height: 16),
           Row(
             children: <Widget>[
@@ -281,19 +445,22 @@ class _DeviceHealthPageState extends State<DeviceHealthPage> {
                 key: const Key('health-rolling-summary'),
                 style: theme.textTheme.bodyMedium,
               ),
-              Text(
-                'Missed reminders: ${_missed.length}',
-                key: const Key('health-missed-count'),
-                style: theme.textTheme.bodyMedium,
-              ),
-              for (final missed in _missed)
-                ListTile(
-                  key: Key('health-missed-${missed.reminderId}'),
-                  leading: const Icon(Icons.warning_amber_outlined),
-                  title: Text(missed.reminderId),
-                  subtitle: Text('Expected ${missed.expectedAt}'),
-                ),
             ],
+          ],
+          if (_missed.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 16),
+            Text(
+              'Missed reminders: ${_missed.length}',
+              key: const Key('health-missed-count'),
+              style: theme.textTheme.bodyMedium,
+            ),
+            for (final missed in _missed)
+              ListTile(
+                key: Key('health-missed-${missed.reminderId}'),
+                leading: const Icon(Icons.warning_amber_outlined),
+                title: Text(missed.reminderId),
+                subtitle: Text('Expected ${missed.expectedAt}'),
+              ),
           ],
           const SizedBox(height: 20),
           Text('Deep-link attempts', style: theme.textTheme.titleMedium),

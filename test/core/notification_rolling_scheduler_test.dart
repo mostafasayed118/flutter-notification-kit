@@ -256,26 +256,48 @@ void main() {
       );
     });
 
-    test('reports the fallback outcome through the callback', () async {
-      final reported = <bool>[];
-      final denied = _scheduler(
-        FakeLocalNotificationService()..exactDenied = true,
-        onExactAlarmFallbackUsed: reported.add,
-      );
-      final allowed = _scheduler(
-        FakeLocalNotificationService(),
-        onExactAlarmFallbackUsed: reported.add,
-      );
+    test(
+      'does not invoke the fallback callback on a non-fallback successful schedule',
+      () async {
+        final reported = <bool>[];
+        final scheduler = _scheduler(
+          FakeLocalNotificationService(),
+          onExactAlarmFallbackUsed: reported.add,
+        );
 
-      await denied.scheduleUpcoming(<ScheduledAppNotification>[
-        _reminder('cb-denied', _now.add(const Duration(days: 1))),
-      ], isIOS: false);
-      await allowed.scheduleUpcoming(<ScheduledAppNotification>[
-        _reminder('cb-allowed', _now.add(const Duration(days: 1))),
-      ], isIOS: false);
+        final result = await scheduler.scheduleUpcoming(
+          <ScheduledAppNotification>[
+            _reminder('cb-exact', _now.add(const Duration(days: 1))),
+          ],
+          isIOS: false,
+        );
 
-      expect(reported, <bool>[true, false]);
-    });
+        expect(result.exactAlarmFallbackUsed, isFalse);
+        expect(result.scheduled, hasLength(1));
+        expect(reported, isEmpty);
+      },
+    );
+
+    test(
+      'invokes the fallback callback exactly once when the fallback is used',
+      () async {
+        final reported = <bool>[];
+        final scheduler = _scheduler(
+          FakeLocalNotificationService()..exactDenied = true,
+          onExactAlarmFallbackUsed: reported.add,
+        );
+
+        final result = await scheduler
+            .scheduleUpcoming(<ScheduledAppNotification>[
+              _reminder('cb-fb-1', _now.add(const Duration(days: 1))),
+              _reminder('cb-fb-2', _now.add(const Duration(days: 2))),
+            ], isIOS: false);
+
+        expect(result.exactAlarmFallbackUsed, isTrue);
+        expect(result.scheduled, hasLength(2));
+        expect(reported, <bool>[true]);
+      },
+    );
 
     test(
       'does not report through the callback when scheduling fails',

@@ -210,6 +210,41 @@ void main() {
     expect(find.text('0 unread'), findsOneWidget);
   });
 
+  testWidgets('shows a banner when notifications are denied', (
+    WidgetTester tester,
+  ) async {
+    service.permission = NotificationPermissionStatus.denied;
+    repository.notifications = <AppNotification>[buildItem('n1')];
+
+    await pumpInbox(tester);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('inbox-permission-banner')), findsOneWidget);
+    expect(find.textContaining('Notifications are off'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('inbox-open-settings')));
+    await tester.pumpAndSettle();
+    expect(service.openSettingsCalls, 1);
+  });
+
+  testWidgets('shows a banner when notifications are permanently denied', (
+    WidgetTester tester,
+  ) async {
+    service.permission = NotificationPermissionStatus.permanentlyDenied;
+    repository.notifications = <AppNotification>[buildItem('n1')];
+
+    await pumpInbox(tester);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('inbox-permission-banner')), findsOneWidget);
+    expect(find.textContaining('Notifications are blocked'), findsOneWidget);
+    expect(find.textContaining('cannot ask again'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('inbox-open-settings')));
+    await tester.pumpAndSettle();
+    expect(service.openSettingsCalls, 1);
+  });
+
   testWidgets('shows the offline line when the data came from the cache', (
     WidgetTester tester,
   ) async {

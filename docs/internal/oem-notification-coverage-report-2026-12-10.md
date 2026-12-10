@@ -321,16 +321,35 @@ the data model alone:
   recording. Implementations of the interface must add the method
   (CHANGELOG Breaking entry).
 - `NotificationRollingScheduler` gained the optional
-  `onExactAlarmFallbackUsed` callback, invoked once at the end of every
-  successful `scheduleUpcoming()` with that call's
-  `RollingWindowResult.exactAlarmFallbackUsed`; it is not invoked when
-  scheduling throws. Hosts wire it in one line:
+  `onExactAlarmFallbackUsed` callback. **Corrected in the Session B fix
+  round (see below): it fires only on the inexact-fallback path**
+  (exact alarm denied for a reminder that is then scheduled inexactly),
+  exactly once per `scheduleUpcoming()` pass that falls back, with `true`;
+  never on a normal exact schedule and never on a failed schedule. (The
+  original Session B wording — "once at the end of every successful
+  scheduleUpcoming()" — was wrong and is superseded by this bullet; firing
+  on every success would record `false` on normal exact schedules and
+  corrupt the null/false/true semantic.) Hosts wire it in one line:
   `onExactAlarmFallbackUsed: capabilities.recordExactAlarmFallbackUsed`
-  (demonstrated in `example/lib/main.dart` and the README).
+  (demonstrated in `example/lib/main.dart` line 61 and the README).
 - Package tests prove the wiring: snapshot is `null` before recording,
   `false` after recording `false`, `true` after recording `true`, and
-  sticky thereafter; the scheduler callback receives `[true, false]` for
-  denied/allowed calls and nothing on failure.
+  sticky thereafter (once `true`, a later `false` never erases it;
+  `false` may be overwritten by a later `true`). Regression tests:
+  `does not invoke the fallback callback on a non-fallback successful
+  schedule` (exact alarms available, exact schedule used, callback list
+  stays empty, `RollingWindowResult.exactAlarmFallbackUsed` is `false`)
+  and `invokes the fallback callback exactly once when the fallback is
+  used` (two denied reminders, callback list is exactly `[true]`), plus
+  the existing not-called-on-failure test, and
+  `snapshot stays null after an exact schedule and records a real
+  fallback` in `test/core/device_capability_test.dart`, which wires the
+  real scheduler callback to the real `DefaultDeviceCapabilityService`
+  recorder and asserts `null` after an exact pass and `true` after a
+  denied pass. Wiring confirmation: `example/lib/main.dart` line 61 is
+  `onExactAlarmFallbackUsed: capabilities.recordExactAlarmFallbackUsed,`
+  inside the `NotificationRollingScheduler(...)` construction (read from
+  the file this round).
 
 ### Phase 4 — health-check screen (example app)
 
@@ -358,30 +377,150 @@ the data model alone:
   autostart-state API on any OEM. Evidence levels are preserved:
   community OEM components are labeled community, the Samsung deeplink is
   the only official path, and no unverified component was shipped
-  (Session A greps re-verified in round 2; no native code changed in
-  Session B).
+  (Session A greps re-verified in round 2).
 
 ### Residual risk carried forward
 
 No on-device run exists for the health page or for any OEM path; the page
 is proven by widget tests over fakes (real scheduler, fake platform
 service/capability). Deep links remain compiled + contract-tested only.
-Module note: no native/Kotlin/manifest code changed in Session B, so the
-example debug APK was not rebuilt; `flutter analyze` + the widget tests
-compile the new Dart page. This residual risk is carried into Session C
-unchanged; it is not discharged by the 100% Dart coverage number.
+Module note (updated in the fix round): native/Kotlin **did** change
+(`openOemSettingsDestination` handler in `MainActivity.kt`). The plain
+debug APK build still fails on this machine in
+`:device_info_plus:compileDebugKotlin` ("Could not close incremental
+caches", same infra failure as Session A); with a **temporary**
+`kotlin.incremental=false` in the working tree the debug APK built
+successfully, and the temporary flag was then reverted (zero diff on
+`android/gradle.properties` verified). That is Kotlin **compilation**
+proof only — explicitly **not** on-device verification of any deep link
+or of the health/checklist pages. This residual risk is carried into
+Session C unchanged; it is not discharged by the 100% Dart coverage
+number.
 
-### Session B gates (measured)
+### Session B fix round — Fixes 1–6 evidence (REJECT review)
+
+Session B commit `4de8383` was **REJECTED**: the callback fired on every
+successful schedule, and four of five Phase 4 requirements were missing
+from the report. This fix round (one local commit on top of `4de8383`)
+lands all six fixes. Phase 4 is claimed complete only with this
+evidence:
+
+- **FIX 1 — callback firing semantics.** `NotificationRollingScheduler`
+  now invokes `onExactAlarmFallbackUsed` only inside the
+  exact-denied/inexact-retry branch, guarded so it fires exactly once per
+  falling-back pass; the unconditional end-of-success call was removed.
+  Sticky semantics confirmed in `DefaultDeviceCapabilityService`:
+  `false` may be overwritten by a later `true`; once `true` it is never
+  erased by a later `false`; `null` (not recorded) is distinct from
+  `false`. Tests: `does not invoke the fallback callback on a
+  non-fallback successful schedule`, `invokes the fallback callback
+  exactly once when the fallback is used`, existing
+  `does not report through the callback when scheduling fails`, and
+  `snapshot stays null after an exact schedule and records a real
+  fallback` (real scheduler + real recorder). Wiring: `example/lib/main.dart`
+  **line 61**:
+  `onExactAlarmFallbackUsed: capabilities.recordExactAlarmFallbackUsed,`
+- **FIX 2 — per-item settings buttons.** The health page gained a
+  Settings section with one button per item: Notifications → app
+  settings (`LocalNotificationService.openNotificationSettings`, Android
+  App Info / iOS Settings, via the existing `openAppSettings()` seam),
+  Exact alarms and reminders → the system exact-alarm screen
+  (`requestExactAlarmsPermission()`), Battery optimization →
+  `openSettings(batteryOptimization)` (battery-settings list, App Info
+  only on failure), Autostart → `openSettings(oemAutostart)`
+  resolve-checked on the platform side — except Transsion/OnePlus, whose
+  button opens App Info and is labeled as manual guidance (no component
+  is attempted, matching the catalog). Permission/exact buttons are
+  hidden when no notification service is wired; all buttons disable
+  while busy. New targeted API: `DeviceCapabilityService.openSettings(
+  OemSettingsDestination)` with an `openOemSettingsDestination` channel
+  handler in `MainActivity.kt` (battery destination falls back to App
+  Info only when the battery page cannot open; `oemAutostart` launches
+  only the OEM component/Samsung deeplink; `appInfo` launches App Info
+  only). Package contract tests cover arguments, parsing, retained
+  attempts, and synthesized failures (no handler / PlatformException).
+  Widget tests: `per-item settings buttons open their destinations`,
+  `permission and exact buttons hidden without the service`,
+  `transsion autostart button goes to App Info`.
+- **FIX 3 — brand checklist (Arabic, illustrated steps).** New
+  `example/lib/pages/brand_reliability_checklist_page.dart` +
+  data in `example/lib/brand_reliability_checklist.dart`, sourced from
+  the Phase 1 catalog. Body steps are Arabic only (numbered illustrated
+  rows); English technical terms appear only as chips in a separate row
+  (a data test asserts no `[A-Za-z]{3,}` appears in any Arabic step).
+  Buttons are ordered (a) OEM component when the brand has one,
+  (b) battery settings, (c) App Info, (d) Samsung deeplink, Samsung
+  only. Transsion/OnePlus skip (a) entirely and lead with the pathway
+  the catalog describes (Transsion: Phone Master walkthrough).
+  Prioritisation honesty: **no pharmacist-survey brand list exists in
+  this repo** (searched; none found), so none was invented — Transsion
+  is marked Priority as the catalog's Egypt-rollout priority and only
+  verified-live family (Infinix X6882), and every other entry is labeled
+  `Research only` until a survey list is supplied. The detected brand's
+  entry sorts first. The checklist is reachable from the health screen
+  guidance card (`health-open-checklist`) and as the named route
+  `/device-health/checklist`. Tests (new
+  `example/test/brand_reliability_checklist_page_test.dart`):
+  Arabic-steps purity, Transsion priority/no-OEM, detected-brand-first,
+  button presence/absence per brand, targeted-destination taps.
+- **FIX 4 — snapshot gating.** There is **no onboarding flag anywhere**.
+  `_needsGuidance(snapshot)` is recomputed on every snapshot read
+  (init, Refresh, post-action refresh): guidance shows when
+  `notificationPermission != granted` **or** `!exactAlarmsAllowed` **or**
+  `batteryOptimizationIgnored != true` (including `null`/unknown) **or**
+  `exactAlarmFallbackUsed == true` **or** the missed list is non-empty.
+  A permission revoked after onboarding therefore re-surfaces guidance
+  on the next refresh. Test: `guidance re-surfaces when permission is
+  revoked later` (healthy → hidden; revoke → tap Refresh → guidance +
+  checklist button visible).
+- **FIX 5 — miss detector re-shows the checklist.** The health page now
+  reads `NotificationRollingScheduler.missedReminders()` on every
+  refresh (not only after a manual top-up) and feeds the result into the
+  same gating: a non-empty missed list makes `_needsGuidance` true, the
+  card text calls out missed reminders / reverted settings, the missed
+  rows render standalone (`health-missed-count`,
+  `health-missed-<reminderId>`), and the checklist button is shown.
+  Test: `a detected miss surfaces the checklist guidance` (seeded missed
+  record in the real store, no top-up tap → guidance + checklist button
+  + missed row; tapping opens the checklist page).
+- **FIX 6 — permission-denied inbox banner.** `InboxPage` reads
+  `LocalNotificationService.permissionStatus()` on init and renders a
+  banner (`inbox-permission-banner`) above the list whenever the status
+  is not granted. Denied: "Notifications are off…" with an
+  `inbox-open-settings` button that deep-links via
+  `openNotificationSettings()` (Android: app settings; iOS: Settings —
+  `openAppSettings()`). Permanently denied: distinct "Notifications are
+  blocked… cannot ask again — open Settings" copy (no re-prompt claim)
+  with the same settings deep-link, and the status is re-read after
+  returning. Tests: `shows a banner when notifications are denied` and
+  `shows a banner when notifications are permanently denied` (both assert
+  the banner, its copy, and one settings-open call).
+
+### Session B gates (measured, after the fix round)
+
+Before the fix round (commit `4de8383`): package 243 passed, coverage
+812/812 = 100%; example 47 passed.
+
+After the fix round (this commit, measured this round):
 
 - Package: `flutter analyze` clean; `dart format --set-exit-if-changed
-  lib test` clean; `flutter test --coverage` **243 passed, 0 failed**
-  (Session A baseline 240; +3: sticky recorder snapshot test, callback
-  true/false test, callback-not-called-on-failure test; the snapshot
-  equality test now also covers the new field). Coverage **812/812 =
-  100%** of testable Dart lines (floor 99.82% met).
-- Example: `flutter analyze` clean; format clean; `flutter test`
-  **47 passed, 0 failed** (baseline 37; +8 health-page tests, +2 demo-app
-  routing tests).
+  lib test` clean; `flutter test --coverage` **248 passed, 0 failed**
+  (+5 vs `4de8383`: two callback regression tests replacing the old
+  callback-outcome test, one real-wiring snapshot test, three
+  `openSettings` contract tests; the snapshot equality test already
+  covered the new field). Coverage **845/845 = 100%** of testable Dart
+  lines, no uncovered `DA` lines (floor 812/812 met). Platform-channel
+  code is covered by the recorded contract tests above; the Kotlin
+  handler is compilation-proven only (temporary-flag APK build, reverted)
+  — see Residual risk.
+- Example: `flutter analyze` clean; `dart format
+  --set-exit-if-changed lib test` clean; `flutter test` **59 passed,
+  0 failed** (+12 vs `4de8383`: +5 health-page tests, +2 inbox banner
+  tests, +5 checklist tests).
+- Bidirectional shared-code trigger applied: the fix touches shared
+  package code used by the example (`openSettings`, callback), so both
+  full suites were run, as above. CI remains the backstop, not a
+  substitute.
 
 ### Files in the Session B commit
 
@@ -398,3 +537,14 @@ example `lib/pages/device_health_page.dart`, routing in
 `fake_local_notification_service.dart`), tests
 `example/test/device_health_page_test.dart` (new) and
 `example/test/demo_app_test.dart`; README + CHANGELOG; this report.
+
+Fix-round commit additionally touches: `lib/src/models/device_capability.dart`
+(`OemSettingsDestination`), `lib/src/core/device_capability.dart`
+(`openSettings`), `lib/src/core/notification_rolling_scheduler.dart`
+(callback-on-fallback-only), `MainActivity.kt`
+(`openOemSettingsDestination`), example `brand_reliability_checklist.dart`
++ `pages/brand_reliability_checklist_page.dart`, health/inbox/demo wiring,
+tests `device_health_page_test.dart`, `inbox_page_test.dart`,
+`brand_reliability_checklist_page_test.dart` (new), package
+`device_capability_test.dart` / `notification_rolling_scheduler_test.dart`;
+README callback wording; this report.
