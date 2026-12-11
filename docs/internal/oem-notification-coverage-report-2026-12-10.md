@@ -758,6 +758,16 @@ unchanged; D2/D3, P4/P5/P6, the reboot investigation, and R2-P3 were not
 touched. No new dependency, no new platform channel, no new opener.
 Local commit only; no push, no PR, no merge, no deploy.
 
+Corrections round (review: ACCEPT WITH CORRECTIONS; base
+`1ac85492dfdd8827e0f20d29114c3c7608da44fb`, STEP 0 at that HEAD measured
+253 passed / 854/854 / example 77 passed): report-text only — D4
+reframed as "copy unified, detection gap open" with the detection gap
+recorded as named follow-up D4-DETECT, the merely-denied assertion
+confirmed in the existing test, the D1 steps 1–2 App Info fallback
+explicitly justified (not routed), all new test names enumerated, and
+the D5 example wiring site pointed to by file and line. No code or test
+changed in this round, so no D1/D4/D5 redo and no detection-gap fix.
+
 ### D5 — exact-alarm fallback record now persists across restarts
 
 Root cause: `DefaultDeviceCapabilityService._exactAlarmFallbackUsed` was
@@ -776,21 +786,24 @@ keeps its sticky semantics (once `true`, never erased) and writes the
 recorded value through to the box. The recorder signature is unchanged
 (synchronous `void`), so the write is issued without awaiting it. Without
 a box, behavior is exactly as before (in memory only). The example wires
-this in `example/lib/main.dart`: it opens a `'device_capabilities'` Hive
-string box and passes it as `capabilityBox`.
+this in `example/lib/main.dart`: line 23 opens the box
+(`final capabilityBox = await Hive.openBox<String>('device_capabilities');`)
+and line 52 passes `capabilityBox: capabilityBox` to
+`DefaultDeviceCapabilityService` — persistence is active in the app, not
+only in tests.
 
 Tests (new group `persisted exact-alarm fallback record (D5)` in
 `test/core/device_capability_test.dart`, RED first — compile failure on
-the missing parameter/key — then GREEN): `null` until first recording
-against a fresh/empty store; a recorded fallback survives a fresh
-service instance over the same store after the box is closed and
-reopened from disk (simulating a new process, not a new object sharing
-in-memory state); `false` recorded first is overwritten by a later
-`true` (including a fresh instance reading back `false` before the
-overwrite); `true` is never erased by a later `false`; an unrecognized
-stored value reads as unknown.
+the missing parameter/key — then GREEN; the 5 tests, by name):
+`null until first recording against a fresh/empty store`;
+`recorded fallback survives a fresh instance over the same store` (box
+closed and reopened from disk — simulating a new process, not a new
+object sharing in-memory state); `false recorded first is overwritten
+by a later true` (including a fresh instance reading back `false`
+before the overwrite); `true is never erased by a later false`;
+`an unrecognized stored value reads as unknown`.
 
-### D4 — one shared copy source for both permission paths
+### D4 — copy unified, detection gap open (one shared copy source for both permission paths)
 
 Both paths now render constants from one shared source,
 `example/lib/permission_copy.dart`: `kPermanentlyDeniedPermissionCopy`
@@ -809,27 +822,42 @@ the shared copy. The health page's compact snapshot labels
 ('Notifications denied' / 'Notifications blocked' in `_permissionLabel`)
 are a different, short-label surface and are unchanged.
 
-Load-bearing platform limitation, stated honestly: unifying the copy
-does not make the Android *status* path able to detect USER_FIXED.
-In the locked upstream `permission_handler_android` 14.2.1,
-`PermissionManager.checkPermissionStatus` documents that a status check
-can never resolve to permanently-denied on Android (the OS reports a
-permanently denied permission exactly like a never-requested or
-just-denied one; only the request path, via `toPermissionStatus`, can
-resolve to permanently denied). So on a real Android device the inbox
-status path can still read `denied` where the request path would resolve
-`permanentlyDenied`. The same-copy guarantee therefore holds whenever
-the state *is* permanently denied (the request path, and the status
-path on platforms/fakes that can report it); closing the detection gap
-would require changing permission-status semantics and is out of scope
-here (new-API stop). No device PASS is claimed for this (see the device
-table below).
+**Follow-up defect D4-DETECT (open — copy unified, detection gap open;
+D4 is NOT complete):** unifying the copy does not make the Android
+*status* path able to detect USER_FIXED. In the locked upstream
+`permission_handler_android` 14.2.1, `PermissionManager.checkPermissionStatus`
+documents that a status check can never resolve to permanently-denied
+on Android (the OS reports a permanently denied permission exactly like
+a never-requested or just-denied one; only the request path, via
+`toPermissionStatus`, can resolve to permanently denied). So on a real
+Android device the inbox status path can still read `denied` where the
+request path would resolve `permanentlyDenied`, and the user-visible
+symptom (plain denied copy in the inbox for a permanently denied user)
+is not yet fixed on device. The same-copy guarantee holds whenever the
+state *is* permanently denied (the request path, and the status path on
+platforms/fakes that can report it). **Decision owner requested**
+(senior/kit-owner decision: accept request-path-only detection, change
+kit permission-status semantics, or track an upstream
+`permission_handler` change) — fixing D4-DETECT would change
+permission-status semantics and likely needs a new kit API or an
+upstream change, which is an abort condition, so it is explicitly NOT
+fixed in this round. **D4 device verification is blocked on D4-DETECT**
+(see the device table below); no device PASS is claimed for D4.
 
 Tests (RED first, then GREEN): two new cross-path widget tests in
-`example/test/demo_app_test.dart` — home card and inbox show the same
-permanently-denied copy in the `permanentlyDenied` state, and the same
-denied copy in the `denied` state — plus the two updated home-card pins
-in `example/test/notification_demo_page_test.dart`.
+`example/test/demo_app_test.dart`, by name:
+`home card and inbox show the same permanently denied copy` (asserts
+the exact permanently-denied copy on both paths in the
+`permanentlyDenied` state) and `home card and inbox show the same
+denied copy`. The latter explicitly asserts the plain denied copy in
+`NotificationPermissionStatus.denied` — not merely that the two paths
+match: it sets `FakeLocalNotificationService(permission:
+NotificationPermissionStatus.denied)` (`demo_app_test.dart:518-520`)
+and asserts the exact text 'Notifications are off. Reminders will not
+arrive until they are turned on.' on the home card (lines 530-536) and
+again on the inbox (lines 542-548). Plus the two updated home-card pins
+in `example/test/notification_demo_page_test.dart` (existing tests, not
+counted in the +4).
 
 ### D1 — Phone Master walkthrough steps are tappable (or say why not)
 
@@ -855,6 +883,21 @@ Step mapping:
    settings; the existing platform handler falls back to App Info when
    that page cannot be opened).
 
+Why the App Info fallback is deliberately not used for steps 1–2:
+routing them through the existing fallback chain (`openReliabilitySettings`:
+component → battery-optimization settings → App Info; Transsion skips
+the component) would open the battery-optimization list or this app's
+own App Info page. Neither is Phone Master and neither contains this
+app's autostart toggle *inside* Phone Master — step 1's target is a
+page in a different OEM app, and step 2's toggle lives in that app's
+own list, unreachable from system App Info. Landing the user on their
+own app's page could be mistaken for step completion while leaving the
+actual Phone Master action undone. App Info is the right destination
+only where the step's target genuinely lives in this app's system
+settings (step 3, and as the platform handler's fallback for step 4).
+For steps 1–2 an explicit reason plus the manual Phone Master
+instruction is therefore the honest behavior, not a missing fallback.
+
 All four steps render tappable (keys
 `checklist-step-transsion-1`..`4`, minimum 48dp target) through the same
 existing opener as the checklist buttons
@@ -866,33 +909,41 @@ the reason is also permanently visible inline (keys
 Other brands' steps are unchanged plain rows (D1 is scoped to the
 Phone Master walkthrough); the Transsion entry still has no OEM button.
 
-Tests (RED first — compile failure on the missing fields — then GREEN):
-a data test asserting the exact destination list
-(`[null, null, appInfo, batteryOptimization]`), non-empty Arabic reasons
+Tests (RED first — compile failure on the missing fields — then GREEN;
+the 2 tests, by name): `transsion steps declare destinations and
+no-target reasons` (data test asserting the exact destination list
+`[null, null, appInfo, batteryOptimization]`, non-empty Arabic reasons
 for steps 1–2, null reasons for steps 3–4, and no inline English
-technical terms in the reasons; and a widget test asserting all four
-step keys exist under the Transsion card, both reason keys render the
+technical terms in the reasons) and `transsion walkthrough steps are
+tappable with expected targets` (widget test asserting all four step
+keys exist under the Transsion card, both reason keys render the
 documented reason text, tapping step 3 invokes the opener with
 `appInfo`, tapping step 4 with `batteryOptimization`, and tapping steps
-1 and 2 shows the reason SnackBar while never invoking the opener.
+1 and 2 shows the reason SnackBar while never invoking the opener).
 
 ### Device verification — NEEDS DEVICE (no PASS claimed)
 
-`adb devices` was empty at session start and again at the end; no
-emulator was used and no device evidence was faked. All three rows are
-therefore **NEEDS DEVICE**, not PASS:
+In the fixes round `adb devices` was empty at session start and again
+at the end; no emulator was used and no device evidence was faked. The
+device (Infinix X6882, serial `13372704AR007777`) is connected in this
+corrections round, but no device verification was re-run in this
+report-only round. All three rows remain **NEEDS DEVICE**, not PASS —
+and the D4 row is additionally BLOCKED on D4-DETECT:
 
 | Defect | Required on-device evidence (Infinix X6882) | Result |
 |---|---|---|
 | D1 | Tap a Phone Master walkthrough step; screenshot + dumpsys showing Phone Master or the fallback target opens | NEEDS DEVICE |
-| D4 | Reach USER_FIXED; screenshot both home-card and inbox paths showing the same permanently-denied copy | NEEDS DEVICE |
+| D4 | Reach USER_FIXED; screenshot both home-card and inbox paths showing the same permanently-denied copy | NEEDS DEVICE — BLOCKED on D4-DETECT |
 | D5 | Trigger/set a fallback, kill the process, relaunch; health page still shows the fallback as used | NEEDS DEVICE |
 
-Separately from the missing device: steps 1–2 genuinely cannot open
-Phone Master or any settings page (reasons above), so even with a device
-those two steps are expected to show their reason, not open a page; and
-the D4 status-path detection limitation above is an upstream platform
-limit that a device run would still exhibit.
+D4-DETECT note for the D4 row: even with a connected device, the inbox
+*status* path may not reach USER_FIXED (permission_handler_android
+14.2.1 status checks can never resolve permanently-denied), so the
+device check cannot confirm the D4 fix until the detection gap is
+resolved. Separately from the missing device evidence: steps 1–2
+genuinely cannot open Phone Master or any settings page (reasons
+above), so even with a device those two steps are expected to show
+their reason, not open a page.
 
 ### Gates (measured, final code)
 
@@ -904,9 +955,12 @@ Final: package `flutter analyze` clean; `dart format
 **854/854 = 100%** (+9 lines, no uncovered `DA` lines — floor raised,
 not breached). Example: `flutter analyze` clean; `dart format` clean
 (24 files, 0 changed, +1 `permission_copy.dart`); `flutter test`
-**77 passed** (+4 vs 73: two D4 cross-path tests, two D1 tests;
-existing pins updated where the shared copy replaced the home card's
-short strings). Bidirectional shared-code trigger applied: this round
+**77 passed** (+4 vs 73, enumerated: D4 `home card and inbox show the
+same permanently denied copy` and `home card and inbox show the same
+denied copy`; D1 `transsion steps declare destinations and no-target
+reasons` and `transsion walkthrough steps are tappable with expected
+targets`; existing pins updated where the shared copy replaced the
+home card's short strings). Bidirectional shared-code trigger applied: this round
 touches shared package code used by the example
 (`capabilityBox` on `DefaultDeviceCapabilityService`), so both full
 suites were run, as above. CI remains the backstop, not a substitute.
