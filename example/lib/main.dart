@@ -60,6 +60,7 @@ Future<void> main() async {
         service: notificationService,
         onExactAlarmFallbackUsed: capabilities.recordExactAlarmFallbackUsed,
       ),
+      enableInboxPullTriggers: true,
     ),
   );
 }

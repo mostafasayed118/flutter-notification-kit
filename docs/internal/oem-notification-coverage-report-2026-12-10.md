@@ -578,3 +578,83 @@ tests `device_health_page_test.dart`, `inbox_page_test.dart`,
 `brand_reliability_checklist_page_test.dart` (new), package
 `device_capability_test.dart` / `notification_rolling_scheduler_test.dart`;
 README callback wording; this report.
+
+## Session C — Phase 6 inbox pull triggers (2026-12-10)
+
+Branch: `feat/notification-kit-oem-coverage-2026-12-10`, base
+`c9391eca3e0e08f09fdf3dea33fbe7758c602471` (Session B corrections tip),
+tree clean at STEP 0. Base measured before any edit: package 248 passed,
+coverage 845/845 = 100%, example 59 passed — exactly the Session B
+corrections values. Local commit only (this section's commit); no push,
+no PR, no merge, no deploy. Sessions A and B were not redone: no package
+`lib/` or `test/` file was touched, the Session A rolling-window scheduler
+is unchanged, and the Session B permission gating/banners/missed-reminder
+state are unchanged (pull wiring only). R2-P3 (`f30e1b0`) untouched; reboot
+investigation and device-verification defects D1/D4/D5 are excluded here
+and were not fixed.
+
+### What shipped (example app only)
+
+`example/lib/inbox_pull_trigger.dart` (new): `InboxPullTrigger` pulls on
+app open / foreground resume, then once per interval while resumed;
+background (`paused`/`hidden`/`detached`) cancels the timer entirely — no
+background polling. A generation guard plus cancel-on-foreground means
+repeated resumes never stack timers. After the failure threshold of
+consecutive failures the interval backs off, capped at the ceiling; any
+success resets it. A throw from the pull callback counts as a failure.
+
+Wiring (`example/lib/demo_app.dart`, enabled from `example/lib/main.dart`;
+the widget flag defaults off so existing widget tests stay timer-free):
+`_pullInbox()` reuses the existing `NotificationsCubit.load()` — no second
+fetch path. Success is a fresh (non-stale) loaded state or a genuinely
+empty result; a stale (cache-served) or error state counts as a failure for
+backoff, and the last good data plus `isStale` survive via the existing
+repository/cubit semantics. The pull never fires OEM component/deep-link
+attempts; user-facing actions from the inbox still route through the
+existing paths (Session B banner settings deep-link unchanged). The inbox
+page now carries sync-copy stating badge and sound fire on sync, not per
+notification.
+
+Timings are four named constants in the example app only —
+`kInboxPollInterval` 60s, `kInboxBackoffInterval` 5m,
+`kInboxBackoffFailureThreshold` 3, `kInboxMaxPollInterval` 5m ceiling —
+with a test asserting the trigger logic reads them. These are proposed
+defaults pending senior approval of the exact interval (J-P1-20); senior
+has NOT approved the exact values. No new kit API was needed.
+
+### Session C gates (measured)
+
+- Package: `flutter analyze` clean; `dart format
+  --set-exit-if-changed lib test` clean (49 files, 0 changed);
+  `flutter test --coverage` **248 passed, 0 failed**, coverage
+  **845/845 = 100%** — unchanged from base (floor held; no package code
+  changed, so no new testable Dart lines to cover).
+- Example: `flutter analyze` clean (the first run reported 5
+  `prefer_initializing_formals` infos in the new trigger file; fixed by
+  switching to initializing formals, re-run clean);
+  `dart format --set-exit-if-changed lib test` clean (23 files, 0 changed);
+  `flutter test` **67 passed, 0 failed** (+8 vs base 59: 7 trigger unit
+  tests in `example/test/inbox_pull_trigger_test.dart` — defaults are the
+  proposed values, trigger reads the constants, custom threshold/ceiling/
+  reset, timer cancelled on background, no duplicate timer on repeated
+  resumes, throw counts as failure, dispose blocks pulls — plus 1
+  widget wiring test in `demo_app_test.dart` counting real repository
+  pulls across open/resume/interval/background/dispose via a new
+  `getNotificationsCalls` counter in the fake repository). Focused runs
+  during the work: trigger suite 7/7 after adding `fake_async ^1.3.3` as a
+  direct dev dependency (already pinned transitive at 1.3.3; lockfile
+  change is dependency-type only), and demo/inbox suites green with the
+  wiring in place.
+- Bidirectional shared-code trigger: the example wiring consumes kit cubit
+  states but no shared package code changed; both full suites were run
+  anyway, as above. CI remains the backstop, not a substitute.
+
+### Files in the Session C commit
+
+Example `lib/inbox_pull_trigger.dart` (new), `lib/demo_app.dart`
+(lifecycle observer + pull wiring + opt-in flag), `lib/main.dart`
+(enable flag), `lib/pages/inbox_page.dart` (badge/sound-on-sync copy);
+example tests `test/inbox_pull_trigger_test.dart` (new),
+`test/demo_app_test.dart`, `test/helpers/fake_notification_repository.dart`;
+`example/pubspec.yaml` + `pubspec.lock` (`fake_async` direct dev);
+README (Session C subsection); this report.

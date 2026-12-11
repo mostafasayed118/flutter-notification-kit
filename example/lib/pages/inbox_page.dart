@@ -102,6 +102,15 @@ class _InboxPageState extends State<InboxPage> {
               if (_permissionStatus != null &&
                   _permissionStatus != NotificationPermissionStatus.granted)
                 _buildPermissionBanner(_permissionStatus!),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: Text(
+                  'Badge and sound fire on sync, not per notification — '
+                  'opening the app once a day gives one badge and sound '
+                  'burst, not an alert per notification.',
+                  key: Key('inbox-sync-copy'),
+                ),
+              ),
               Expanded(
                 child: BlocBuilder<NotificationsCubit, NotificationsState>(
                   bloc: widget.cubit,

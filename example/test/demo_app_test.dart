@@ -196,4 +196,49 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('pull triggers fire on open, resume, and interval, and '
+      'stop in background', (WidgetTester tester) async {
+    final service = FakeLocalNotificationService();
+
+    await tester.pumpWidget(
+      NotificationKitDemoApp(
+        notificationService: service,
+        repository: repository,
+        enableInboxPullTriggers: true,
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(repository.getNotificationsCalls, 1);
+
+    // Repeated foreground resumes pull each time but must not stack
+    // timers: one interval later exactly one periodic pull fires.
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(repository.getNotificationsCalls, 3);
+
+    await tester.pump(const Duration(seconds: 30));
+    expect(repository.getNotificationsCalls, 3);
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pump();
+    expect(repository.getNotificationsCalls, 4);
+
+    // Background stops polling entirely.
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump(const Duration(minutes: 5));
+    expect(repository.getNotificationsCalls, 4);
+
+    // Foreground again pulls immediately.
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(repository.getNotificationsCalls, 5);
+
+    // Disposing the app cancels the pending timer.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(minutes: 5));
+    expect(repository.getNotificationsCalls, 5);
+  });
 }

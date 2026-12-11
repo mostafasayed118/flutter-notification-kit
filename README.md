@@ -372,6 +372,27 @@ The inbox screen belongs to the application, not the package. The example pairs
 real app replaces the remote and storage implementations and keeps the same
 cubit and repository wiring.
 
+### Foreground pull triggers (example app, Session C)
+
+The example app demonstrates the Phase 6 inbox pull triggers on top of the
+existing cubit load path — there is no second fetch path and no new kit API.
+`InboxPullTrigger` (example only) pulls on app open and on foreground resume,
+then once per interval while the app stays foregrounded; `paused`/`hidden`/
+`detached` cancel the timer entirely, so there is no background polling.
+After 3 consecutive failures the interval backs off to 5 minutes, never
+beyond the 5-minute ceiling, and any success resets it to the poll interval.
+A failed pull keeps the last good data with `isStale` set (existing
+repository/cubit semantics); the pull itself only refreshes the inbox load
+and never fires OEM deep-link attempts — any user action from the inbox
+still routes through the existing paths. Badge and sound fire on sync, not
+per notification (the example inbox copy states this).
+
+The four timings are named constants in the example app, not magic numbers
+and not kit API: `kInboxPollInterval` (60s), `kInboxBackoffInterval` (5m),
+`kInboxBackoffFailureThreshold` (3), `kInboxMaxPollInterval` (5m ceiling).
+These are proposed defaults pending senior approval of the exact interval
+(J-P1-20); changing a value never touches the trigger logic.
+
 ### Badge source
 
 Use the repository unread count as `badgeNumber` so the iOS icon badge matches

@@ -8,6 +8,7 @@ import 'package:flutter_notification_kit/src/core/notification_rolling_scheduler
 import 'package:flutter_notification_kit/src/data/datasources/mock_notification_remote_data_source.dart';
 
 import 'demo_notification_catalog.dart';
+import 'inbox_pull_trigger.dart';
 import 'pages/brand_reliability_checklist_page.dart';
 import 'pages/device_health_page.dart';
 import 'pages/inbox_page.dart';
@@ -25,6 +26,7 @@ class NotificationKitDemoApp extends StatefulWidget {
     this.mockRemote,
     this.capabilities,
     this.rollingScheduler,
+    this.enableInboxPullTriggers = false,
   });
 
   /// Service used by the demo screen. The caller owns its lifecycle.
@@ -45,15 +47,22 @@ class NotificationKitDemoApp extends StatefulWidget {
   /// Rolling scheduler for the health-check demo top-up, when wired.
   final NotificationRollingScheduler? rollingScheduler;
 
+  /// Whether inbox pull triggers (app open, foreground resume, periodic
+  /// foreground sync) are wired. `main` enables them; tests opt in
+  /// explicitly so the pending timer stays under test control.
+  final bool enableInboxPullTriggers;
+
   @override
   State<NotificationKitDemoApp> createState() => _NotificationKitDemoAppState();
 }
 
-class _NotificationKitDemoAppState extends State<NotificationKitDemoApp> {
+class _NotificationKitDemoAppState extends State<NotificationKitDemoApp>
+    with WidgetsBindingObserver {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   final GlobalKey<ScaffoldMessengerState> _messengerKey =
       GlobalKey<ScaffoldMessengerState>();
   late final NotificationsCubit _cubit;
+  InboxPullTrigger? _pullTrigger;
   StreamSubscription<NotificationLink>? _linkSubscription;
   NotificationLink? _activeLink;
 
@@ -65,7 +74,39 @@ class _NotificationKitDemoAppState extends State<NotificationKitDemoApp> {
       markAsRead: MarkAsRead(widget.repository),
     );
     _linkSubscription = widget.notificationService.links.listen(_openLink);
+    if (widget.enableInboxPullTriggers) {
+      _pullTrigger = InboxPullTrigger(pull: _pullInbox);
+      WidgetsBinding.instance.addObserver(this);
+      _pullTrigger!.handleForeground();
+    }
     unawaited(_bootstrap());
+  }
+
+  /// One inbox pull through the existing cubit load path. Success means
+  /// the sync completed: a fresh loaded state, or a genuinely empty
+  /// result. A stale (cache-served) or error state counts as a failure
+  /// for backoff purposes; the last good data stays visible either way.
+  Future<bool> _pullInbox() async {
+    await _cubit.load();
+    final state = _cubit.state;
+    if (state is NotificationsLoaded) {
+      return !state.isStale;
+    }
+    return state is NotificationsEmpty;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    switch (state) {
+      case AppLifecycleState.resumed:
+        _pullTrigger?.handleForeground();
+      case AppLifecycleState.paused:
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.detached:
+        _pullTrigger?.handleBackground();
+      case AppLifecycleState.inactive:
+        break;
+    }
   }
 
   Future<void> _bootstrap() async {
@@ -109,6 +150,10 @@ class _NotificationKitDemoAppState extends State<NotificationKitDemoApp> {
 
   @override
   void dispose() {
+    if (_pullTrigger != null) {
+      WidgetsBinding.instance.removeObserver(this);
+      _pullTrigger!.dispose();
+    }
     unawaited(_linkSubscription?.cancel());
     unawaited(_cubit.close());
     super.dispose();
