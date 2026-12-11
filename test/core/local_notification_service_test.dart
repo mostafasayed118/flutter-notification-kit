@@ -55,6 +55,8 @@ class _FakePlugin {
   List<Object?>? notificationChannels;
   bool? exactAlarmPermission = true;
   Object? zonedScheduleError;
+  Object? showError;
+  Object? cancelError;
   Completer<void>? zonedScheduleGate;
   Completer<void>? zonedScheduleEntered;
   int zonedScheduleCount = 0;
@@ -73,6 +75,18 @@ class _FakePlugin {
       case 'canScheduleExactNotifications':
       case 'requestExactAlarmsPermission':
         return exactAlarmPermission;
+      case 'show':
+        final showError = this.showError;
+        if (showError != null) {
+          throw showError;
+        }
+        return null;
+      case 'cancel':
+        final cancelError = this.cancelError;
+        if (cancelError != null) {
+          throw cancelError;
+        }
+        return null;
       case 'zonedSchedule':
         zonedScheduleCount++;
         final entered = zonedScheduleEntered;
@@ -106,6 +120,46 @@ class _FakePlugin {
 
   int count(String method) {
     return calls.where((MethodCall call) => call.method == method).length;
+  }
+}
+
+/// Platform-layer stub for errors that must cross the service boundary
+/// unwrapped. The mock method channel used by [_FakePlugin] re-encodes any
+/// handler error that is not a [PlatformException] as
+/// `PlatformException(code: 'error', …)`, which would hide whether the
+/// service itself translates non-platform errors.
+class _ThrowingAndroidPlugin extends AndroidFlutterLocalNotificationsPlugin {
+  Object? showError;
+  Object? cancelError;
+
+  @override
+  Future<void> show({
+    required int id,
+    String? title,
+    String? body,
+    AndroidNotificationDetails? notificationDetails,
+    String? payload,
+  }) async {
+    final error = showError;
+    if (error != null) {
+      throw error;
+    }
+    await super.show(
+      id: id,
+      title: title,
+      body: body,
+      notificationDetails: notificationDetails,
+      payload: payload,
+    );
+  }
+
+  @override
+  Future<void> cancel({required int id, String? tag}) async {
+    final error = cancelError;
+    if (error != null) {
+      throw error;
+    }
+    await super.cancel(id: id, tag: tag);
   }
 }
 
@@ -499,6 +553,37 @@ void main() {
       expect(details['sound'], 'chime.wav');
       expect(details['badgeNumber'], 7);
     });
+
+    test('translates unrelated platform errors to a kit error', () async {
+      plugin.showError = PlatformException(code: 'boom', message: 'kaput');
+
+      await expectLater(
+        service.show(buildNotification(id: 'show-boom')),
+        throwsA(
+          isA<NotificationKitException>()
+              .having(
+                (NotificationKitException error) => error.message,
+                'message',
+                contains('boom'),
+              )
+              .having(
+                (NotificationKitException error) => error.message,
+                'message',
+                contains('kaput'),
+              ),
+        ),
+      );
+    });
+
+    test('propagates non-platform errors unchanged', () async {
+      final throwing = _ThrowingAndroidPlugin()..showError = StateError('nope');
+      FlutterLocalNotificationsPlatform.instance = throwing;
+
+      await expectLater(
+        service.show(buildNotification(id: 'show-state')),
+        throwsA(isA<StateError>()),
+      );
+    });
   });
 
   group('schedule', () {
@@ -797,6 +882,35 @@ void main() {
       await service.cancelAll();
 
       expect(plugin.lastCall('cancelAll'), isNotNull);
+    });
+
+    test('translates unrelated platform errors to a kit error', () async {
+      plugin.cancelError = PlatformException(code: 'boom', message: 'kaput');
+
+      await expectLater(
+        service.cancel(42),
+        throwsA(
+          isA<NotificationKitException>()
+              .having(
+                (NotificationKitException error) => error.message,
+                'message',
+                contains('boom'),
+              )
+              .having(
+                (NotificationKitException error) => error.message,
+                'message',
+                contains('kaput'),
+              ),
+        ),
+      );
+    });
+
+    test('propagates non-platform errors unchanged', () async {
+      final throwing = _ThrowingAndroidPlugin()
+        ..cancelError = StateError('nope');
+      FlutterLocalNotificationsPlatform.instance = throwing;
+
+      await expectLater(service.cancel(42), throwsA(isA<StateError>()));
     });
 
     test('returns the pending ids', () async {

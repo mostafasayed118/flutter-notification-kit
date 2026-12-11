@@ -47,6 +47,9 @@ abstract interface class LocalNotificationService {
   /// Shows a notification immediately.
   ///
   /// [badgeNumber] updates the iOS app icon badge when provided.
+  ///
+  /// Throws a [NotificationKitException] when the platform fails to show
+  /// the notification.
   Future<void> show(AppNotification notification, {int? badgeNumber});
 
   /// Schedules a notification at a wall clock time in the kit time zone.
@@ -56,6 +59,9 @@ abstract interface class LocalNotificationService {
   Future<void> schedule(ScheduledAppNotification scheduled);
 
   /// Cancels a pending or displayed notification.
+  ///
+  /// Throws a [NotificationKitException] when the platform fails to cancel
+  /// the notification.
   Future<void> cancel(int notificationId);
 
   /// Cancels every notification of the application.
@@ -177,13 +183,20 @@ class FlutterLocalNotificationService implements LocalNotificationService {
     await _ensureInitialized();
     await _requirePermissionGranted('showing notifications');
     final channel = _config.channelForType(notification.type);
-    await _plugin.show(
-      id: notification.notificationId,
-      title: notification.title,
-      body: notification.body,
-      notificationDetails: _detailsFor(channel, badgeNumber: badgeNumber),
-      payload: _normalizePayload(notification.payload),
-    );
+    try {
+      await _plugin.show(
+        id: notification.notificationId,
+        title: notification.title,
+        body: notification.body,
+        notificationDetails: _detailsFor(channel, badgeNumber: badgeNumber),
+        payload: _normalizePayload(notification.payload),
+      );
+    } on PlatformException catch (error) {
+      throw NotificationKitException(
+        'Showing failed with ${error.code}: '
+        '${error.message ?? 'unknown error'}',
+      );
+    }
   }
 
   @override
@@ -254,7 +267,14 @@ class FlutterLocalNotificationService implements LocalNotificationService {
   @override
   Future<void> cancel(int notificationId) async {
     await _ensureInitialized();
-    await _plugin.cancel(id: notificationId);
+    try {
+      await _plugin.cancel(id: notificationId);
+    } on PlatformException catch (error) {
+      throw NotificationKitException(
+        'Canceling failed with ${error.code}: '
+        '${error.message ?? 'unknown error'}',
+      );
+    }
   }
 
   @override
