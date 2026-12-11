@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_notification_kit/flutter_notification_kit.dart';
 
 /// Audience of a demo notification.

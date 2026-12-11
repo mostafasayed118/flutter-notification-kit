@@ -5,7 +5,7 @@ homepage: https://github.com/mostafasayed118/flutter-notification-kit
 repository: https://github.com/mostafasayed118/flutter-notification-kit
 
 environment:
-  sdk: ^3.12.0
+  sdk: ^3.14.0
   flutter: ">=3.44.0"
 
 dependencies:

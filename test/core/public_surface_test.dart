@@ -4,13 +4,13 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('exported symbols are unchanged', () {
-    final content = File(
-      'lib/flutter_notification_kit.dart',
-    ).readAsStringSync();
+    final content = File('lib/flutter_notification_kit.dart')
+        .readAsStringSync();
     final exports =
-        RegExp(
-            r"export\s+'([^']+)'",
-          ).allMatches(content).map((Match match) => match.group(1)!).toList()
+        RegExp(r"export\s+'([^']+)'")
+            .allMatches(content)
+            .map((Match match) => match.group(1)!)
+            .toList()
           ..sort();
 
     expect(
@@ -41,9 +41,8 @@ void main() {
     final permissionStatus = File(
       'lib/src/models/notification_permission_status.dart',
     ).readAsStringSync();
-    final logger = File(
-      'lib/src/core/notification_logger.dart',
-    ).readAsStringSync();
+    final logger = File('lib/src/core/notification_logger.dart')
+        .readAsStringSync();
 
     expect(permissionStatus, isNot(contains('isGranted')));
     expect(logger, isNot(contains('void debug')));

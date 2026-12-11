@@ -65,9 +65,9 @@ void main() {
     });
 
     test('uses the route payload shape understood by the kit', () {
-      final decoded =
-          jsonDecode(DemoNotificationCatalog.specs.first.payload)
-              as Map<String, Object?>;
+      final decoded = jsonDecode(
+        DemoNotificationCatalog.specs.first.payload,
+      ) as Map<String, Object?>;
 
       expect(decoded['route'], isA<String>());
       expect(decoded['route'], startsWith('/'));

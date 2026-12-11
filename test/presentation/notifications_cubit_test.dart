@@ -99,9 +99,8 @@ void main() {
   blocTest<NotificationsCubit, NotificationsState>(
     'load emits loading then empty when there are no notifications',
     build: () {
-      when(
-        () => getNotifications(),
-      ).thenAnswer((_) async => fetchResult(<AppNotification>[]));
+      when(() => getNotifications())
+          .thenAnswer((_) async => fetchResult(<AppNotification>[]));
       return cubit;
     },
     act: (NotificationsCubit cubit) => cubit.load(),
@@ -114,9 +113,8 @@ void main() {
   blocTest<NotificationsCubit, NotificationsState>(
     'load emits loading then error when the use case fails',
     build: () {
-      when(
-        () => getNotifications(),
-      ).thenThrow(const NotificationFetchException('offline'));
+      when(() => getNotifications())
+          .thenThrow(const NotificationFetchException('offline'));
       return cubit;
     },
     act: (NotificationsCubit cubit) => cubit.load(),
@@ -336,9 +334,8 @@ void main() {
       when(() => getNotifications()).thenAnswer(
         (_) async => fetchResult(<AppNotification>[buildNotification(id: '1')]),
       );
-      when(
-        () => markAsRead('1'),
-      ).thenThrow(const NotificationKitException('storage unavailable'));
+      when(() => markAsRead('1'))
+          .thenThrow(const NotificationKitException('storage unavailable'));
       return cubit;
     },
     act: (NotificationsCubit cubit) async {
