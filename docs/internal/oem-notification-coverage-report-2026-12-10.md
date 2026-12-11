@@ -943,8 +943,10 @@ reported here; the screenshots and uiautomator dumps are kept locally,
 not committed).
 
 Scope of the PASS rows: D1 and D5 are PASS on the device measurements
-below only. Final closure of the D1/D4/D5 workstream awaits the
-corrections review, which is pending.
+below only. Final closure of the D1/D4/D5 workstream awaits review of
+the *contents* of `968738c`, which is pending — the docs-only check
+below does not by itself close the workstream (see the
+unreviewed-contents statement under the mechanical-skip premise).
 
 | Defect | Required on-device evidence (Infinix X6882) | Result |
 |---|---|---|
@@ -982,6 +984,11 @@ evaluated here:
 > For steps 1–2 an explicit reason plus the manual Phone Master
 > instruction is therefore the honest behavior, not a missing fallback.
 
+What steps 1–2 actually verify on device: tapping each one surfaces its
+documented reason (SnackBar, with the reason also permanently visible
+inline) and opens no settings page — the honest manual Phone Master
+instruction path, with nothing silently static.
+
 D5 measured: exact alarms denied via uid AppOp
 (`appops set --uid … SCHEDULE_EXACT_ALARM deny`; health then read
 'Exact alarms not allowed' with fallback still 'not recorded yet').
@@ -1009,13 +1016,30 @@ device-verified.**
 Mechanical-only skip premise — `968738c` is docs-only (measured):
 `git show --stat 968738c38d95f46e4562737c2fd1902e5283254d` reports
 `1 file changed, 102 insertions(+), 48 deletions(-)` touching only
-`docs/internal/oem-notification-coverage-report-2026-12-10.md`, and
+`docs/internal/oem-notification-coverage-report-2026-12-10.md`;
 `git diff --stat 1ac85492dfdd8827e0f20d29114c3c7608da44fb
-968738c38d95f46e4562737c2fd1902e5283254d` reports the identical single
-file (confirmed by `git diff --name-only` between the two hashes:
-`docs/internal/oem-notification-coverage-report-2026-12-10.md` only).
-No code or test file changed in `968738c`; code is unchanged since
-`1ac85492`.
+968738c38d95f46e4562737c2fd1902e5283254d` reports the same single path —
+`docs/internal/oem-notification-coverage-report-2026-12-10.md | 150
+++++++++++++++-------`, `1 file changed` — confirmed by
+`git diff --name-only` between the two hashes listing only
+`docs/internal/oem-notification-coverage-report-2026-12-10.md`. No code
+or test file changed in `968738c`; code is unchanged since `1ac85492`.
+
+Unreviewed-contents statement: the contents of `968738c` are
+unreviewed. The docs-only evidence above proves only that the commit
+changed no code or tests; it does not constitute a review of the 6
+D1/D4/D5 correction items in that commit (D4-DETECT follow-up defect
+with decision owner, D4 device-row note, D1 steps 1–2 fallback
+justification, merely-denied assertion, test enumeration, D5 wiring
+pointer). Final D1/D4/D5 workstream closure therefore awaits that
+content review, not just the docs-only check.
+
+Full-suite wording (reconciled, one wording only): the 253 passed /
+coverage 854/854 = 100% / example 77 passed result is **measured fresh
+at STEP 0 of this round at HEAD
+`168b01a84214e216cf39602c274c9204cc533a18`** — it belongs to that hash
+for this round (code unchanged since `1ac85492`, so the identical
+result holds here); it is not cited from a prior run.
 
 ### Gates (measured, final code)
 
