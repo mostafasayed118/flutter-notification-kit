@@ -16,7 +16,12 @@ permanent denial. The full D4/D4-DETECT record is in
 `docs/internal/oem-notification-coverage-report-2026-12-10.md`
 (D1/D4/D5 section, follow-up defect D4-DETECT entry).
 
-## 1. The confirmed gap (from source, read this session)
+## 1. The gap — established from locked source and upstream docs; not device-verified
+
+> Limitation (stated plainly): the gap below is established from
+> locked plugin source and upstream documentation only. It is **not
+> device-verified** in this brief, and no device behavior is claimed
+> beyond what the cited sources state.
 
 Locked versions (verified in `pubspec.lock`): `permission_handler`
 13.1.1 (direct main), `permission_handler_android` 14.2.1
@@ -158,7 +163,11 @@ until the next `request()` overwrites it. That stale window is
 precisely why upstream Rule 4 says never persist the verdict —
 although that rule targets gating future requests; a display-only
 use cannot trap a user in Settings, it can only show the wrong copy
-during the window.
+during the window. Even display-only, it still cannot distinguish
+never-asked from permanently-denied for any user who never triggered
+a request — it only changes what is shown for users whose last
+request resolved `permanentlyDenied`; the fallback therefore does
+not close the gap either.
 
 - Code change: small — record/consult/clear logic in
   `local_notification_service.dart` plus an optional box parameter
@@ -204,9 +213,10 @@ without redefining the API.
 
 ### (d) Upgrade `permission_handler` / different API
 
-Checked this session against pub.dev: the latest published
-`permission_handler_android` is **14.2.1** and the latest
-`permission_handler` is **13.1.1** — exactly the locked versions.
+Checked against pub.dev on 2026-12-11 (this session, via the pub.dev
+API): the latest published `permission_handler_android` is **14.2.1**
+and the latest `permission_handler` is **13.1.1** — exactly the locked
+versions.
 There is no newer version to upgrade to, and 14.1.0 deliberately
 removed status-side `permanentlyDenied` (changelog above). No
 alternative plugin API in the locked stack resolves it either: the
@@ -226,6 +236,12 @@ copy) instead of the blocked copy that explains the app cannot ask
 again; the guidance is less precise but never wrong about what to
 do next (both copies point at turning notifications on), and it
 never falsely claims "blocked" for a user who can still be asked.
+
+Variant folded into (e): a documentation-plus-neutral-wording
+variant — the inbox banner saying e.g. "Notifications may be off or
+restricted — check Settings" without claiming an exact status —
+needs no detection and changes only copy, so it is treated as part
+of (e) rather than a separate option.
 
 ### (f) Request-driven refresh (upstream guide's pattern, applied to the inbox)
 
@@ -305,7 +321,7 @@ must never be used to gate `request()` calls.
   (Baseflow/flutter-permission-handler `main`, fetched this session,
   217 lines): §1–§2 behavior, §4 rules 1–6, §6 device verification
   procedure, §8 background.
-- pub.dev API queried this session: latest
+- pub.dev API queried 2026-12-11 (this session): latest
   `permission_handler_android` = 14.2.1, latest `permission_handler`
   = 13.1.1.
 - Android developer docs fetched this session:

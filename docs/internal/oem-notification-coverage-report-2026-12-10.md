@@ -1045,8 +1045,9 @@ result holds here); it is not cited from a prior run.
 
 The D4-DETECT entry above stands as recorded. A source-verified
 decision brief for the decision owner now exists at
-`docs/internal/d4-detect-decision-brief-2026-12-11.md` (gap confirmed
-from the locked `permission_handler_android` 14.2.1 source, the
+`docs/internal/d4-detect-decision-brief-2026-12-11.md` (gap
+established from the locked `permission_handler_android` 14.2.1
+source and upstream docs; not device-verified — the
 platform-interface docs, the upstream permanently-denied guide, and
 pub.dev latest-version check; two-path map with file:line; options
 a–f evaluated; one recommendation with rationale; the exact
