@@ -921,7 +921,7 @@ documented reason text, tapping step 3 invokes the opener with
 `appInfo`, tapping step 4 with `batteryOptimization`, and tapping steps
 1 and 2 shows the reason SnackBar while never invoking the opener).
 
-### Device verification — D1/D5 PASS, D4 NEEDS DEVICE (BLOCKED on D4-DETECT)
+### Device verification — D1/D5 PASS (device measurements), D4 BLOCKED on D4-DETECT (detection gap; device available)
 
 In the fixes round `adb devices` was empty at session start and again
 at the end; no emulator was used and no device evidence was faked.
@@ -935,11 +935,22 @@ files `06-d1-step3-tap.png`, `08-d1-step4-tap.png`,
 uiautomator XML dumps, kept locally with the verification session; no
 system permission dialog was tapped). Results:
 
+Local/unpushed statement: commits `968738c` (D1/D4/D5 corrections) and
+`6b2b11a` (this device verification) are local and unpushed and
+therefore not independently verifiable from GitHub. The device evidence
+below is owner-relayed (captured in the verification session and
+reported here; the screenshots and uiautomator dumps are kept locally,
+not committed).
+
+Scope of the PASS rows: D1 and D5 are PASS on the device measurements
+below only. Final closure of the D1/D4/D5 workstream awaits the
+corrections review, which is pending.
+
 | Defect | Required on-device evidence (Infinix X6882) | Result |
 |---|---|---|
-| D1 | Tap a Phone Master walkthrough step; screenshot + dumpsys showing Phone Master or the fallback target opens | PASS (steps 3–4 open their targets; steps 1–2 verified reason-only by design) |
-| D4 | Reach USER_FIXED; screenshot both home-card and inbox paths showing the same permanently-denied copy | NEEDS DEVICE — BLOCKED on D4-DETECT |
-| D5 | Trigger/set a fallback, kill the process, relaunch; health page still shows the fallback as used | PASS |
+| D1 | Tap a Phone Master walkthrough step; screenshot + dumpsys showing Phone Master or the fallback target opens | PASS — device measurements only (steps 3–4 open their targets; steps 1–2 reason-only, justification quoted below) |
+| D4 | Reach USER_FIXED; screenshot both home-card and inbox paths showing the same permanently-denied copy | BLOCKED on D4-DETECT (detection gap; device available) — D4 is not device-verified |
+| D5 | Trigger/set a fallback, kill the process, relaunch; health page still shows the fallback as used | PASS — device measurements only |
 
 D1 measured per step (Transsion entry, detected brand first; health
 brand tile read `transsion (INFINIX · Infinix X6882 · Android 34)`):
@@ -951,7 +962,25 @@ step 3 tap → `topResumedActivity=com.android.settings/.applications.InstalledA
 `topResumedActivity=com.android.settings/.Settings$HighPowerApplicationsActivity`
 ("Battery Optimization" list opened directly, no App Info fallback
 needed). No Phone Master page was opened and none is claimed: steps 1–2
-show their documented reason exactly as designed.
+show their documented reason exactly as designed. The justification for
+steps 1–2 being reason-only (why App Info is not the right fallback for
+these two steps), reproduced from the D1 fix section above so it can be
+evaluated here:
+
+> Why the App Info fallback is deliberately not used for steps 1–2:
+> routing them through the existing fallback chain (`openReliabilitySettings`:
+> component → battery-optimization settings → App Info; Transsion skips
+> the component) would open the battery-optimization list or this app's
+> own App Info page. Neither is Phone Master and neither contains this
+> app's autostart toggle *inside* Phone Master — step 1's target is a
+> page in a different OEM app, and step 2's toggle lives in that app's
+> own list, unreachable from system App Info. Landing the user on their
+> own app's page could be mistaken for step completion while leaving the
+> actual Phone Master action undone. App Info is the right destination
+> only where the step's target genuinely lives in this app's system
+> settings (step 3, and as the platform handler's fallback for step 4).
+> For steps 1–2 an explicit reason plus the manual Phone Master
+> instruction is therefore the honest behavior, not a missing fallback.
 
 D5 measured: exact alarms denied via uid AppOp
 (`appops set --uid … SCHEDULE_EXACT_ALARM deny`; health then read
@@ -969,11 +998,24 @@ still read 'Exact-alarm fallback was used' — the record survived the
 process restart. The exact-alarm AppOp was restored to `allow`
 afterwards (verified via `appops get`).
 
-D4-DETECT note for the D4 row: even with a connected device, the inbox
-*status* path may not reach USER_FIXED (permission_handler_android
-14.2.1 status checks can never resolve permanently-denied), so the
-device check cannot confirm the D4 fix until the detection gap is
-resolved; the D4 row therefore remains NEEDS DEVICE — BLOCKED.
+D4-DETECT note for the D4 row: the device was connected (available) for
+this verification — the block is the detection gap, not device
+availability. Even with a connected device, the inbox *status* path may
+not reach USER_FIXED (permission_handler_android 14.2.1 status checks
+can never resolve permanently-denied), so the device check cannot
+confirm the D4 fix until the detection gap is resolved. **D4 is not
+device-verified.**
+
+Mechanical-only skip premise — `968738c` is docs-only (measured):
+`git show --stat 968738c38d95f46e4562737c2fd1902e5283254d` reports
+`1 file changed, 102 insertions(+), 48 deletions(-)` touching only
+`docs/internal/oem-notification-coverage-report-2026-12-10.md`, and
+`git diff --stat 1ac85492dfdd8827e0f20d29114c3c7608da44fb
+968738c38d95f46e4562737c2fd1902e5283254d` reports the identical single
+file (confirmed by `git diff --name-only` between the two hashes:
+`docs/internal/oem-notification-coverage-report-2026-12-10.md` only).
+No code or test file changed in `968738c`; code is unchanged since
+`1ac85492`.
 
 ### Gates (measured, final code)
 
