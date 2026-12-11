@@ -661,17 +661,20 @@ README (Session C subsection); this report.
 
 ### Session C corrections (2026-12-10 review, ACCEPT WITH CORRECTIONS)
 
-**full suite run after last code change: yes** — sha
-`9c2cd0d702f3ed90172e29e36c0e5e62c936fd20`. Explicitly: the last Session C
-code change was the initializing-formals fix in `inbox_pull_trigger.dart`;
+**full suite run after last code change: yes, sha
+d0efaeede6e1d146f9bc491031a7dc41cf0a22ea** (current gate state at that
+commit: package 248 passed, coverage 845/845; example 73 passed).
+Separately, for the Session C initializing-formals-fix question: sha
+`9c2cd0d702f3ed90172e29e36c0e5e62c936fd20` — the last Session C code
+change was the initializing-formals fix in `inbox_pull_trigger.dart`;
 after that fix the example analyze was re-run clean, and BOTH full suites
 then ran after the fix — package `flutter test --coverage` (248 passed,
 845/845) and example `flutter test` (67 passed) — all contained in that
-commit. Corrections round re-verified STEP 0 at that sha by measurement
-(branch `feat/notification-kit-oem-coverage-2026-12-10`, tree clean,
-248 passed, 845/845 = 100%, example 67 passed), then added tests only
-(no library code changed) and re-ran both full suites after the last test
-change (numbers below, at this corrections commit on `9c2cd0d…`).
+commit. The corrections round then re-verified STEP 0 at that sha by
+measurement (branch `feat/notification-kit-oem-coverage-2026-12-10`, tree
+clean, 248 passed, 845/845 = 100%, example 67 passed), then added tests
+only (no library code changed) and re-ran both full suites after the last
+test change (numbers below).
 
 First-pull evidence (new widget tests in `demo_app_test.dart`, each drives
 the real app-open pull with `enableInboxPullTriggers: true` and asserts
@@ -688,12 +691,19 @@ state — never a blank screen):
 - `first pull failure with no data shows an error and retry` — throwing
   fake asserts `offline` and `Retry` both findOneWidget.
 
-Measured design note (source-verified): the repository returns a stale
-result only when cached rows exist (`cached.isNotEmpty` branch); with no
-cache a remote failure rethrows and the cubit emits the error state
-above. The stale signal therefore evidences on a cached-data first pull
-and the empty state on an empty first pull; every first-pull outcome
-renders a concrete state, never blank.
+**Explicit deviation from the prompt wording:** the corrections prompt
+asked for "empty state plus the stale signal" on a first pull with no
+last good data. The measured behavior differs: a stale signal exists
+only with cached rows, so an empty first pull shows the empty state and
+a cached first pull shows the stale signal (and a first pull that fails
+with no cache shows the error state above). Rationale (source-verified):
+`NotificationRepositoryImpl` returns `isStale: true` only in its
+`cached.isNotEmpty` branch — stale means rows served from cache after a
+remote failure; with no cached rows it rethrows, and the cubit emits
+Error rather than an empty+stale state. A combined empty+stale state
+therefore does not exist in the shipped semantics; the three tests above
+evidence each outcome explicitly (never blank, never crashing) instead
+of asserting a combined state the code cannot produce.
 
 Banner/checklist preservation under pulls (new widget tests, each asserts
 the repository call count increased after a foreground-resume pull, then
@@ -707,12 +717,11 @@ asserts the Session B state is still rendered):
   `health-guidance`, `health-open-checklist`, `Missed reminders: 1`, and
   `health-missed-pull-preserve-miss` persist after the pull.
 
-Fallback-chain statement: any user-facing action surfaced from a pull
-result routes through the existing fallback chain (battery-optimization
-settings, then App Info; the OEM component attempt only where published
-evidence exists) via the unchanged Session A/B settings paths; the pull
-itself never fires OEM component attempts — it only calls the existing
-`NotificationsCubit.load()`.
+Fallback-chain statement (unconditional): any user-facing action
+surfaced from a pull result routes through the existing fallback chain —
+battery-optimization settings, then App Info — via the unchanged
+Session A/B settings paths; the pull itself never fires OEM component
+attempts — it only calls the existing `NotificationsCubit.load()`.
 
 Example coverage: the example is reported as test counts per the
 Sessions A/B precedent (package coverage 845/845 = 100% is the floor; no
@@ -730,3 +739,7 @@ clean (23 files, 0 changed), `flutter test --coverage` **73 passed**
 (+6 vs 67: the six evidence tests above). This corrections commit touches
 only `example/test/demo_app_test.dart` and this report; no library code
 changed.
+
+Local-commit statement: the Session C, corrections, and this corrections
+commit are local and unpushed and therefore not independently verifiable
+from GitHub.
