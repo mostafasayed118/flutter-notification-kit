@@ -10,7 +10,8 @@ void main() {
     List<NotificationChannelConfig> channels =
         const <NotificationChannelConfig>[orders, promos],
     String defaultChannelId = 'orders',
-    String timeZoneName = 'Africa/Cairo',
+    String? timeZoneName = 'Africa/Cairo',
+    bool schedulingEnabled = true,
     Map<String, String> channelByType = const <String, String>{
       'promotion': 'promos',
     },
@@ -21,6 +22,7 @@ void main() {
       channels: channels,
       defaultChannelId: defaultChannelId,
       timeZoneName: timeZoneName,
+      schedulingEnabled: schedulingEnabled,
       channelByType: channelByType,
       knownTypes: knownTypes,
     );
@@ -47,6 +49,40 @@ void main() {
 
   test('accepts a valid IANA time zone', () {
     expect(buildConfig(timeZoneName: 'Etc/UTC').validate, returnsNormally);
+  });
+
+  test('defaults schedulingEnabled to true', () {
+    expect(buildConfig().schedulingEnabled, isTrue);
+  });
+
+  test('accepts a missing time zone when scheduling is disabled', () {
+    expect(
+      buildConfig(schedulingEnabled: false, timeZoneName: null).validate,
+      returnsNormally,
+    );
+  });
+
+  test('skips time zone validation when scheduling is disabled', () {
+    expect(
+      buildConfig(
+        schedulingEnabled: false,
+        timeZoneName: 'Mars/Olympus',
+      ).validate,
+      returnsNormally,
+    );
+  });
+
+  test('rejects a missing time zone when scheduling is enabled', () {
+    expect(
+      buildConfig(timeZoneName: null).validate,
+      throwsA(
+        isA<StateError>().having(
+          (StateError error) => error.message,
+          'message',
+          contains('timeZoneName is required'),
+        ),
+      ),
+    );
   });
 
   test('maps a known type to its channel', () {
@@ -174,10 +210,15 @@ void main() {
       knownTypes: const <String>{'promotion'},
     );
     final otherIcon = buildConfig(androidIcon: 'ic_other');
+    final otherScheduling = buildConfig(
+      schedulingEnabled: false,
+      timeZoneName: null,
+    );
 
     expect(first, same);
     expect(first.hashCode, same.hashCode);
     expect(first, isNot(otherKnownTypes));
     expect(first, isNot(otherIcon));
+    expect(first, isNot(otherScheduling));
   });
 }

@@ -7,6 +7,7 @@ import 'package:flutter_notification_kit/flutter_notification_kit.dart';
 import 'package:flutter_notification_kit/src/core/local_notification_service.dart';
 import 'package:flutter_notification_kit/src/core/notification_schedule_policy.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:timezone/timezone.dart' as tz;
 
 import '../helpers/notification_fixtures.dart';
 import '../helpers/test_notification_logger.dart';
@@ -41,6 +42,15 @@ const NotificationKitConfig _config = NotificationKitConfig(
   defaultChannelId: 'orders',
   timeZoneName: 'Africa/Cairo',
   channelByType: <String, String>{'low_stock': 'alerts'},
+);
+
+const NotificationKitConfig _disabledConfig = NotificationKitConfig(
+  androidIcon: 'ic_stat_kit',
+  channels: <NotificationChannelConfig>[
+    NotificationChannelConfig(id: 'orders', name: 'Orders'),
+  ],
+  defaultChannelId: 'orders',
+  schedulingEnabled: false,
 );
 
 Map<Object?, Object?> _arguments(MethodCall call) {
@@ -1078,6 +1088,116 @@ void main() {
 
       expect(await service.canScheduleExactNotifications(), isTrue);
       expect(await service.requestExactAlarmsPermission(), isTrue);
+      expect(plugin.lastCall('canScheduleExactNotifications'), isNull);
+      expect(plugin.lastCall('requestExactAlarmsPermission'), isNull);
+    });
+  });
+
+  group('scheduling disabled', () {
+    FlutterLocalNotificationService buildDisabledService({
+      tz.Location Function(String name)? locationResolver,
+    }) {
+      return FlutterLocalNotificationService(
+        config: _disabledConfig,
+        logger: logger,
+        locationResolver: locationResolver ?? tz.getLocation,
+      );
+    }
+
+    test('initializes without resolving a time zone', () async {
+      var resolverCalls = 0;
+      final disabled = buildDisabledService(
+        locationResolver: (String name) {
+          resolverCalls++;
+          return tz.getLocation('Etc/UTC');
+        },
+      );
+      addTearDown(disabled.dispose);
+
+      await disabled.initialize();
+
+      expect(disabled.isInitialized, isTrue);
+      expect(resolverCalls, 0);
+      expect(plugin.count('initialize'), 1);
+      expect(plugin.count('createNotificationChannel'), 1);
+    });
+
+    test('schedule throws a named StateError', () async {
+      var resolverCalls = 0;
+      final disabled = buildDisabledService(
+        locationResolver: (String name) {
+          resolverCalls++;
+          return tz.getLocation('Etc/UTC');
+        },
+      );
+      addTearDown(disabled.dispose);
+
+      await expectLater(
+        disabled.schedule(
+          ScheduledAppNotification(
+            notification: buildNotification(id: 'disabled-schedule'),
+            scheduledAt: DateTime.now().add(const Duration(days: 1)),
+          ),
+        ),
+        throwsA(
+          isA<StateError>().having(
+            (StateError error) => error.message,
+            'message',
+            allOf(
+              contains('Scheduling'),
+              contains('disabled'),
+              contains('schedulingEnabled'),
+            ),
+          ),
+        ),
+      );
+      expect(resolverCalls, 0);
+      expect(plugin.lastCall('zonedSchedule'), isNull);
+    });
+
+    test('pending ids are empty without a plugin call', () async {
+      final disabled = buildDisabledService();
+      addTearDown(disabled.dispose);
+      plugin.pending = <Map<String, Object?>>[
+        <String, Object?>{'id': 11},
+      ];
+
+      expect(await disabled.pendingNotificationIds(), isEmpty);
+      expect(plugin.lastCall('pendingNotificationRequests'), isNull);
+    });
+
+    test('cancelAll still cancels every notification', () async {
+      final disabled = buildDisabledService();
+      addTearDown(disabled.dispose);
+
+      await disabled.cancelAll();
+
+      expect(plugin.lastCall('cancelAll'), isNotNull);
+    });
+
+    test('show still forwards the notification', () async {
+      final disabled = buildDisabledService();
+      addTearDown(disabled.dispose);
+
+      await disabled.show(
+        buildNotification(
+          id: 'disabled-show',
+          payload: '{"route":"/orders/1"}',
+        ),
+        badgeNumber: 2,
+      );
+
+      final arguments = _arguments(plugin.lastCall('show')!);
+      expect(arguments['payload'], '{"route":"/orders/1"}');
+    });
+
+    test('exact alarm helpers report false while disabled', () async {
+      final disabled = buildDisabledService();
+      addTearDown(disabled.dispose);
+      plugin.exactAlarmPermission = true;
+
+      expect(await disabled.canScheduleExactNotifications(), isFalse);
+      expect(await disabled.requestExactAlarmsPermission(), isFalse);
       expect(plugin.lastCall('canScheduleExactNotifications'), isNull);
       expect(plugin.lastCall('requestExactAlarmsPermission'), isNull);
     });
