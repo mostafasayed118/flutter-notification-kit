@@ -921,29 +921,59 @@ documented reason text, tapping step 3 invokes the opener with
 `appInfo`, tapping step 4 with `batteryOptimization`, and tapping steps
 1 and 2 shows the reason SnackBar while never invoking the opener).
 
-### Device verification — NEEDS DEVICE (no PASS claimed)
+### Device verification — D1/D5 PASS, D4 NEEDS DEVICE (BLOCKED on D4-DETECT)
 
 In the fixes round `adb devices` was empty at session start and again
-at the end; no emulator was used and no device evidence was faked. The
-device (Infinix X6882, serial `13372704AR007777`) is connected in this
-corrections round, but no device verification was re-run in this
-report-only round. All three rows remain **NEEDS DEVICE**, not PASS —
-and the D4 row is additionally BLOCKED on D4-DETECT:
+at the end; no emulator was used and no device evidence was faked.
+Device verification was then run on the connected Infinix X6882
+(serial `13372704AR007777`, Android 14 / SDK 34): debug APK installed
+with `adb install -r`, UI driven by uiautomator-bounds taps, screenshots
+and `dumpsys activity` top-activity records captured per step (evidence
+files `06-d1-step3-tap.png`, `08-d1-step4-tap.png`,
+`04-d1-step1-tap.png`, `05-d1-step2-tap.png`,
+`23-health-fallback-used.png`, `24-health-after-restart.png` plus their
+uiautomator XML dumps, kept locally with the verification session; no
+system permission dialog was tapped). Results:
 
 | Defect | Required on-device evidence (Infinix X6882) | Result |
 |---|---|---|
-| D1 | Tap a Phone Master walkthrough step; screenshot + dumpsys showing Phone Master or the fallback target opens | NEEDS DEVICE |
+| D1 | Tap a Phone Master walkthrough step; screenshot + dumpsys showing Phone Master or the fallback target opens | PASS (steps 3–4 open their targets; steps 1–2 verified reason-only by design) |
 | D4 | Reach USER_FIXED; screenshot both home-card and inbox paths showing the same permanently-denied copy | NEEDS DEVICE — BLOCKED on D4-DETECT |
-| D5 | Trigger/set a fallback, kill the process, relaunch; health page still shows the fallback as used | NEEDS DEVICE |
+| D5 | Trigger/set a fallback, kill the process, relaunch; health page still shows the fallback as used | PASS |
+
+D1 measured per step (Transsion entry, detected brand first; health
+brand tile read `transsion (INFINIX · Infinix X6882 · Android 34)`):
+step 1 tap → SnackBar with the step-1 reason, `topResumedActivity`
+stayed `com.mostafasayed.notification_kit_example/.MainActivity`;
+step 2 tap → SnackBar with the step-2 reason, activity unchanged;
+step 3 tap → `topResumedActivity=com.android.settings/.applications.InstalledAppDetails`
+(App Info for "Notification Kit Demo"); step 4 tap →
+`topResumedActivity=com.android.settings/.Settings$HighPowerApplicationsActivity`
+("Battery Optimization" list opened directly, no App Info fallback
+needed). No Phone Master page was opened and none is claimed: steps 1–2
+show their documented reason exactly as designed.
+
+D5 measured: exact alarms denied via uid AppOp
+(`appops set --uid … SCHEDULE_EXACT_ALARM deny`; health then read
+'Exact alarms not allowed' with fallback still 'not recorded yet').
+First top-up scheduled 0 (the `health-demo-*` reminders were already
+pending, so no exact attempt occurred); after Cancel-all cleared
+pending notifications ('All notifications cancelled.'), the second
+top-up reported 'scheduled 2, beyond window 1' and the health tile
+flipped to 'Exact-alarm fallback was used / Some reminders were
+scheduled inexactly.'. The persisted box
+`app_flutter/device_capabilities.hive` (44 bytes) contains
+`exact_alarm_fallback_used` → `true` (`strings` output). Then
+`am force-stop` (pidof empty), cold relaunch, and the health tile
+still read 'Exact-alarm fallback was used' — the record survived the
+process restart. The exact-alarm AppOp was restored to `allow`
+afterwards (verified via `appops get`).
 
 D4-DETECT note for the D4 row: even with a connected device, the inbox
 *status* path may not reach USER_FIXED (permission_handler_android
 14.2.1 status checks can never resolve permanently-denied), so the
 device check cannot confirm the D4 fix until the detection gap is
-resolved. Separately from the missing device evidence: steps 1–2
-genuinely cannot open Phone Master or any settings page (reasons
-above), so even with a device those two steps are expected to show
-their reason, not open a page.
+resolved; the D4 row therefore remains NEEDS DEVICE — BLOCKED.
 
 ### Gates (measured, final code)
 
