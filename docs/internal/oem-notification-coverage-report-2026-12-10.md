@@ -658,3 +658,75 @@ example tests `test/inbox_pull_trigger_test.dart` (new),
 `test/demo_app_test.dart`, `test/helpers/fake_notification_repository.dart`;
 `example/pubspec.yaml` + `pubspec.lock` (`fake_async` direct dev);
 README (Session C subsection); this report.
+
+### Session C corrections (2026-12-10 review, ACCEPT WITH CORRECTIONS)
+
+**full suite run after last code change: yes** — sha
+`9c2cd0d702f3ed90172e29e36c0e5e62c936fd20`. Explicitly: the last Session C
+code change was the initializing-formals fix in `inbox_pull_trigger.dart`;
+after that fix the example analyze was re-run clean, and BOTH full suites
+then ran after the fix — package `flutter test --coverage` (248 passed,
+845/845) and example `flutter test` (67 passed) — all contained in that
+commit. Corrections round re-verified STEP 0 at that sha by measurement
+(branch `feat/notification-kit-oem-coverage-2026-12-10`, tree clean,
+248 passed, 845/845 = 100%, example 67 passed), then added tests only
+(no library code changed) and re-ran both full suites after the last test
+change (numbers below, at this corrections commit on `9c2cd0d…`).
+
+First-pull evidence (new widget tests in `demo_app_test.dart`, each drives
+the real app-open pull with `enableInboxPullTriggers: true` and asserts
+`tester.takeException()` is null — never crashes — plus a concrete text
+state — never a blank screen):
+
+- `first pull shows the empty state when the inbox is empty` — asserts
+  `getNotificationsCalls == 1` after the app-open pull, then
+  `No notifications yet.` findsOneWidget in the inbox.
+- `first pull with cached data shows the stale offline line` — stale fake
+  result with one cached row asserts
+  `Showing cached notifications. You are offline.` (the stale signal) and
+  the cached row title both findOneWidget.
+- `first pull failure with no data shows an error and retry` — throwing
+  fake asserts `offline` and `Retry` both findOneWidget.
+
+Measured design note (source-verified): the repository returns a stale
+result only when cached rows exist (`cached.isNotEmpty` branch); with no
+cache a remote failure rethrows and the cubit emits the error state
+above. The stale signal therefore evidences on a cached-data first pull
+and the empty state on an empty first pull; every first-pull outcome
+renders a concrete state, never blank.
+
+Banner/checklist preservation under pulls (new widget tests, each asserts
+the repository call count increased after a foreground-resume pull, then
+asserts the Session B state is still rendered):
+
+- `pulls do not clear the denied banner` — `inbox-permission-banner` key
+  and `Notifications are off` text persist after the pull.
+- `pulls do not clear the permanently denied banner` — banner key,
+  `Notifications are blocked`, and `cannot ask again` persist.
+- `pulls do not clear the missed-reminder checklist guidance` —
+  `health-guidance`, `health-open-checklist`, `Missed reminders: 1`, and
+  `health-missed-pull-preserve-miss` persist after the pull.
+
+Fallback-chain statement: any user-facing action surfaced from a pull
+result routes through the existing fallback chain (battery-optimization
+settings, then App Info; the OEM component attempt only where published
+evidence exists) via the unchanged Session A/B settings paths; the pull
+itself never fires OEM component attempts — it only calls the existing
+`NotificationsCubit.load()`.
+
+Example coverage: the example is reported as test counts per the
+Sessions A/B precedent (package coverage 845/845 = 100% is the floor; no
+example ratio is claimed as a gate). Measured for the new code only, from
+the final example `flutter test --coverage` lcov:
+`example/lib/inbox_pull_trigger.dart` **30/30** DA lines covered (overall
+example lcov measured 798/870 in the same run, reported here as a count
+only, not as a floor).
+
+Corrections-round gates (measured fresh): focused demo+inbox+trigger set
+**35 passed**; then full package `flutter analyze` clean, `dart format`
+clean (49 files, 0 changed), `flutter test --coverage` **248 passed**,
+**845/845 = 100%**; full example `flutter analyze` clean, `dart format`
+clean (23 files, 0 changed), `flutter test --coverage` **73 passed**
+(+6 vs 67: the six evidence tests above). This corrections commit touches
+only `example/test/demo_app_test.dart` and this report; no library code
+changed.
