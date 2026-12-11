@@ -1041,6 +1041,19 @@ at STEP 0 of this round at HEAD
 for this round (code unchanged since `1ac85492`, so the identical
 result holds here); it is not cited from a prior run.
 
+### D4-DETECT — decision brief (open, blocked on decision)
+
+The D4-DETECT entry above stands as recorded. A source-verified
+decision brief for the decision owner now exists at
+`docs/internal/d4-detect-decision-brief-2026-12-11.md` (gap confirmed
+from the locked `permission_handler_android` 14.2.1 source, the
+platform-interface docs, the upstream permanently-denied guide, and
+pub.dev latest-version check; two-path map with file:line; options
+a–f evaluated; one recommendation with rationale; the exact
+forwardable question). Status remains **open, blocked on the owner's
+decision**; no fix is implemented and no device PASS is claimed for
+D4. This section does not restate the brief's analysis.
+
 ### Gates (measured, final code)
 
 Focused during work: package `test/core/device_capability_test.dart`
