@@ -56,6 +56,8 @@ abstract interface class LocalNotificationService {
   ///
   /// [ScheduledAppNotification.badgeNumber] updates the iOS app icon badge
   /// when the notification fires.
+  ///
+  /// Throws a [StateError] when scheduling is disabled in the config.
   Future<void> schedule(ScheduledAppNotification scheduled);
 
   /// Cancels a pending or displayed notification.
@@ -68,6 +70,8 @@ abstract interface class LocalNotificationService {
   Future<void> cancelAll();
 
   /// Returns the ids of the pending scheduled notifications.
+  ///
+  /// Returns an empty list when scheduling is disabled in the config.
   Future<List<int>> pendingNotificationIds();
 
   /// Reads the current notification permission without prompting.
@@ -80,9 +84,15 @@ abstract interface class LocalNotificationService {
   Future<bool> openNotificationSettings();
 
   /// Whether Android allows exact alarms on this device.
+  ///
+  /// Returns false when scheduling is disabled in the config. That false
+  /// means scheduling is turned off, not that permission was denied.
   Future<bool> canScheduleExactNotifications();
 
   /// Opens the Android exact alarm permission screen.
+  ///
+  /// Returns false without opening anything when scheduling is disabled in
+  /// the config.
   Future<bool> requestExactAlarmsPermission();
 
   /// Releases the link stream. The service cannot be reused afterwards.
@@ -140,14 +150,16 @@ class FlutterLocalNotificationService implements LocalNotificationService {
     }
 
     _config.validate();
-    tz_data.initializeTimeZones();
-    try {
-      _location = _locationResolver(_config.timeZoneName);
-    } on tz.LocationNotFoundException {
-      throw NotificationKitException(
-        'Unknown time zone "${_config.timeZoneName}". Use an IANA name such '
-        'as Africa/Cairo.',
-      );
+    if (_config.schedulingEnabled) {
+      tz_data.initializeTimeZones();
+      try {
+        _location = _locationResolver(_config.timeZoneName!);
+      } on tz.LocationNotFoundException {
+        throw NotificationKitException(
+          'Unknown time zone "${_config.timeZoneName}". Use an IANA name such '
+          'as Africa/Cairo.',
+        );
+      }
     }
 
     final settings = InitializationSettings(
@@ -202,6 +214,9 @@ class FlutterLocalNotificationService implements LocalNotificationService {
   @override
   Future<void> schedule(ScheduledAppNotification scheduled) async {
     await _ensureInitialized();
+    if (!_config.schedulingEnabled) {
+      throw StateError('Scheduling is disabled (schedulingEnabled is false).');
+    }
     final location = _location!;
     final scheduledDate = toZonedWallClock(scheduled.scheduledAt, location);
     if (!scheduledDate.isAfter(tz.TZDateTime.now(location))) {
@@ -285,6 +300,9 @@ class FlutterLocalNotificationService implements LocalNotificationService {
 
   @override
   Future<List<int>> pendingNotificationIds() async {
+    if (!_config.schedulingEnabled) {
+      return const <int>[];
+    }
     await _ensureInitialized();
     final pending = await _plugin.pendingNotificationRequests();
     return <int>[for (final request in pending) request.id];
@@ -318,6 +336,9 @@ class FlutterLocalNotificationService implements LocalNotificationService {
 
   @override
   Future<bool> canScheduleExactNotifications() async {
+    if (!_config.schedulingEnabled) {
+      return false;
+    }
     final android = _androidPlugin;
     if (android == null) {
       return true;
@@ -327,6 +348,9 @@ class FlutterLocalNotificationService implements LocalNotificationService {
 
   @override
   Future<bool> requestExactAlarmsPermission() async {
+    if (!_config.schedulingEnabled) {
+      return false;
+    }
     final android = _androidPlugin;
     if (android == null) {
       return true;

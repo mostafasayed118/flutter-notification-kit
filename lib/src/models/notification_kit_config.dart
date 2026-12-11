@@ -9,7 +9,8 @@ class NotificationKitConfig extends Equatable {
     required this.androidIcon,
     required this.channels,
     required this.defaultChannelId,
-    required this.timeZoneName,
+    this.timeZoneName,
+    this.schedulingEnabled = true,
     this.channelByType = const <String, String>{},
     this.knownTypes = const <String>{},
   });
@@ -24,7 +25,21 @@ class NotificationKitConfig extends Equatable {
   final String defaultChannelId;
 
   /// IANA time zone used to interpret scheduled local times.
-  final String timeZoneName;
+  ///
+  /// Required when [schedulingEnabled] is true. When scheduling is
+  /// disabled the value is ignored: [validate] skips it and initialization
+  /// does not load the time zone database.
+  final String? timeZoneName;
+
+  /// Whether the application schedules notifications.
+  ///
+  /// Defaults to true so existing configurations keep scheduling. When
+  /// false, [timeZoneName] is optional and unused, `schedule()` throws a
+  /// [StateError], the exact alarm helpers report false because scheduling
+  /// is disabled (not because permission was denied), and there are no
+  /// pending scheduled notifications. Showing notifications, the cached
+  /// inbox, and badges are unaffected.
+  final bool schedulingEnabled;
 
   /// Optional mapping from notification type to channel id.
   final Map<String, String> channelByType;
@@ -71,14 +86,17 @@ class NotificationKitConfig extends Equatable {
     if (androidIcon.trim().isEmpty) {
       throw StateError('androidIcon is required.');
     }
-    if (timeZoneName.trim().isEmpty) {
-      throw StateError('timeZoneName is required.');
-    }
-    if (!_isIanaTimeZoneName(timeZoneName)) {
-      throw StateError(
-        'timeZoneName must be an IANA name such as Africa/Cairo: '
-        '$timeZoneName',
-      );
+    if (schedulingEnabled) {
+      final zoneName = timeZoneName;
+      if (zoneName == null || zoneName.trim().isEmpty) {
+        throw StateError('timeZoneName is required.');
+      }
+      if (!_isIanaTimeZoneName(zoneName)) {
+        throw StateError(
+          'timeZoneName must be an IANA name such as Africa/Cairo: '
+          '$zoneName',
+        );
+      }
     }
     if (channels.isEmpty) {
       throw StateError('At least one notification channel is required.');
@@ -117,6 +135,7 @@ class NotificationKitConfig extends Equatable {
     channels,
     defaultChannelId,
     timeZoneName,
+    schedulingEnabled,
     channelByType,
     knownTypes,
   ];

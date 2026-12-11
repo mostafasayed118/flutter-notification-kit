@@ -1,6 +1,6 @@
 # flutter_notification_kit
 
-Package version: 0.1.0.
+Package version: 0.2.0.
 
 Reusable local notification toolkit for Flutter apps. It wraps
 `flutter_local_notifications` behind one service interface, adds channel and
@@ -86,7 +86,8 @@ id as a new user visible channel.
 
 `timeZoneName` must be an IANA name such as `Africa/Cairo`. `validate()` rejects
 malformed names and unknown IANA regions, and initialization wraps an unknown
-city name in a `NotificationKitException` that names the zone.
+city name in a `NotificationKitException` that names the zone. It is required
+only while scheduling is enabled; see "Apps that never schedule" below.
 
 ### 2. Create and initialize the service
 
@@ -326,6 +327,55 @@ await service.cancelAll();
 removes displayed and pending notifications. Calling only one of them leaves
 either stale rows on the next sign in or notifications the signed out user
 should no longer see.
+
+## Apps that never schedule
+
+Some apps only show notifications sent by their backend and never schedule a
+local reminder. Set `schedulingEnabled: false` and omit `timeZoneName`:
+
+```dart
+const config = NotificationKitConfig(
+  androidIcon: 'ic_stat_notification',
+  defaultChannelId: 'order_updates',
+  schedulingEnabled: false,
+  channels: <NotificationChannelConfig>[
+    NotificationChannelConfig(id: 'order_updates', name: 'Order updates'),
+  ],
+);
+```
+
+With scheduling disabled, initialization does not load the time zone database
+or resolve a location, `timeZoneName` is not validated, and `schedule()` throws
+a `StateError` ("Scheduling is disabled (schedulingEnabled is false).").
+`canScheduleExactNotifications()` and `requestExactAlarmsPermission()` return
+`false` — that false means scheduling is turned off, not that the user denied
+permission — and `pendingNotificationIds()` returns an empty list. Showing
+notifications, the cached inbox, badges, and `cancelAll()` work as before.
+
+Because the app never schedules, its `AndroidManifest.xml` does not need the
+exact alarm permission or the scheduled notification receivers. Omit all of:
+
+```xml
+<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
+
+<receiver
+    android:exported="false"
+    android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
+<receiver
+    android:exported="false"
+    android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">
+    <intent-filter>
+        <action android:name="android.intent.action.BOOT_COMPLETED"/>
+        <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+        <action android:name="android.intent.action.QUICKBOOT_POWERON"/>
+        <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
+    </intent-filter>
+</receiver>
+```
+
+Also omit `android.permission.RECEIVE_BOOT_COMPLETED` if nothing else in your
+app uses it. Keep `POST_NOTIFICATIONS` (supplied by the plugin) for showing
+notifications on Android 13 and newer.
 
 ## Platform setup
 
