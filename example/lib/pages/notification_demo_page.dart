@@ -242,17 +242,22 @@ class _NotificationDemoPageState extends State<NotificationDemoPage> {
 
   Future<void> _logout() async {
     final cubit = context.read<NotificationsCubit>();
+    var failed = false;
     try {
       await widget.service.cancelAll();
+    } catch (error) {
+      failed = true;
+    }
+    try {
       await cubit.clearForLogout();
     } catch (error) {
-      if (!mounted) {
-        return;
-      }
-      _showMessage('Could not sign out.');
-      return;
+      failed = true;
     }
     if (!mounted) {
+      return;
+    }
+    if (failed) {
+      _showMessage('Could not sign out.');
       return;
     }
     setState(() => _unreadCount = 0);

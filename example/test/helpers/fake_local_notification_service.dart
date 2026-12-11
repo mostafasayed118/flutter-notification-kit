@@ -21,6 +21,7 @@ class FakeLocalNotificationService implements LocalNotificationService {
   Object? initializeError;
   Object? showError;
   Object? scheduleError;
+  Object? cancelAllError;
 
   int initializeCalls = 0;
   int requestCalls = 0;
@@ -92,6 +93,10 @@ class FakeLocalNotificationService implements LocalNotificationService {
   @override
   Future<void> cancelAll() async {
     cancelAllCalls++;
+    final error = cancelAllError;
+    if (error != null) {
+      throw error;
+    }
   }
 
   @override

@@ -336,6 +336,22 @@ void main() {
     expect(find.text('Signed out. Notifications cleared.'), findsOneWidget);
   });
 
+  testWidgets('logout still clears the cache when cancelAll fails', (
+    WidgetTester tester,
+  ) async {
+    final service = FakeLocalNotificationService()
+      ..cancelAllError = const NotificationKitException('plugin unavailable');
+    final repository = FakeNotificationRepository();
+    await pumpDemoPage(tester, service, repository: repository);
+
+    await tester.tap(find.byKey(const Key('logout')));
+    await tester.pumpAndSettle();
+
+    expect(service.cancelAllCalls, 1);
+    expect(repository.clearCalls, 1);
+    expect(find.text('Could not sign out.'), findsOneWidget);
+  });
+
   testWidgets('reports a notification failure without crashing', (
     WidgetTester tester,
   ) async {
