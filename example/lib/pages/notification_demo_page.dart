@@ -6,6 +6,7 @@ import 'package:flutter_notification_kit/src/core/notification_rolling_scheduler
 import 'package:flutter_notification_kit/src/data/datasources/mock_notification_remote_data_source.dart';
 
 import '../demo_notification_catalog.dart';
+import '../permission_copy.dart';
 import 'device_health_page.dart';
 import 'inbox_page.dart';
 
@@ -360,9 +361,9 @@ class _NotificationDemoPageState extends State<NotificationDemoPage> {
     final headline = switch (status) {
       null => 'Checking notification permission',
       NotificationPermissionStatus.granted => 'Notifications are allowed',
-      NotificationPermissionStatus.denied => 'Notifications are denied',
+      NotificationPermissionStatus.denied => kDeniedPermissionCopy,
       NotificationPermissionStatus.permanentlyDenied =>
-        'Notifications are blocked',
+        kPermanentlyDeniedPermissionCopy,
     };
     final icon = switch (status) {
       null => Icons.hourglass_empty,

@@ -12,8 +12,11 @@ import '../brand_reliability_checklist.dart';
 /// (resolve-checked on the platform side), (b) battery optimization
 /// settings, (c) App Info, (d) Samsung Never-sleeping-apps deeplink on
 /// Samsung only. Transsion and OnePlus skip (a) entirely — their entries
-/// lead with the manual walkthrough. The detected brand's entry comes
-/// first. This screen is example code only.
+/// lead with the manual walkthrough. When an entry declares per-step
+/// destinations, its walkthrough steps are tappable through the same
+/// targeted opener as the buttons; a step with no destination shows its
+/// documented reason instead of staying silently static. The detected
+/// brand's entry comes first. This screen is example code only.
 class BrandReliabilityChecklistPage extends StatefulWidget {
   /// Creates the checklist page.
   const BrandReliabilityChecklistPage({super.key, required this.capabilities});
@@ -133,6 +136,89 @@ class _BrandReliabilityChecklistPageState
     );
   }
 
+  void _onStepTap(
+    BrandChecklistEntry entry,
+    OemSettingsDestination? destination,
+    String reason,
+  ) {
+    if (destination != null) {
+      unawaited(_open(entry, destination));
+      return;
+    }
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(reason)));
+  }
+
+  Widget _buildStep(ThemeData theme, BrandChecklistEntry entry, int index) {
+    final text = entry.stepsAr[index];
+    if (entry.stepDestinations.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            CircleAvatar(child: Text('${index + 1}')),
+            const SizedBox(width: 10),
+            Expanded(child: Text(text, style: theme.textTheme.bodyMedium)),
+          ],
+        ),
+      );
+    }
+    final destination = index < entry.stepDestinations.length
+        ? entry.stepDestinations[index]
+        : null;
+    final reason = index < entry.stepNoTargetReasonsAr.length
+        ? entry.stepNoTargetReasonsAr[index]
+        : null;
+    final brandName = entry.brand.name;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          InkWell(
+            key: Key('checklist-step-$brandName-${index + 1}'),
+            onTap: _busy
+                ? null
+                : () => _onStepTap(entry, destination, reason ?? text),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: <Widget>[
+                  CircleAvatar(child: Text('${index + 1}')),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(text, style: theme.textTheme.bodyMedium),
+                  ),
+                  const SizedBox(width: 8),
+                  Icon(
+                    destination == null
+                        ? Icons.info_outline
+                        : Icons.open_in_new,
+                    size: 18,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (reason != null) ...<Widget>[
+            const SizedBox(height: 4),
+            Padding(
+              padding: const EdgeInsetsDirectional.only(start: 46),
+              child: Text(
+                reason,
+                key: Key('checklist-step-reason-$brandName-${index + 1}'),
+                style: theme.textTheme.bodySmall,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _buildEntry(ThemeData theme, BrandChecklistEntry entry) {
     final brandName = entry.brand.name;
     return Card(
@@ -167,22 +253,7 @@ class _BrandReliabilityChecklistPageState
             ),
             const SizedBox(height: 12),
             for (var index = 0; index < entry.stepsAr.length; index++)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    CircleAvatar(child: Text('${index + 1}')),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        entry.stepsAr[index],
-                        style: theme.textTheme.bodyMedium,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              _buildStep(theme, entry, index),
             Wrap(
               spacing: 8,
               children: <Widget>[

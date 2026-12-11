@@ -20,6 +20,7 @@ Future<void> main() async {
   final directory = await getApplicationDocumentsDirectory();
   Hive.init(directory.path);
   final notificationsBox = await Hive.openBox<String>('notifications');
+  final capabilityBox = await Hive.openBox<String>('device_capabilities');
 
   final now = DateTime.now();
   final seed = <AppNotification>[
@@ -48,6 +49,7 @@ Future<void> main() async {
   );
   final capabilities = DefaultDeviceCapabilityService(
     notifications: notificationService,
+    capabilityBox: capabilityBox,
   );
 
   runApp(

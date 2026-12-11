@@ -743,3 +743,177 @@ changed.
 Local-commit statement: the Session C, corrections, and this corrections
 commit are local and unpushed and therefore not independently verifiable
 from GitHub.
+
+## D1/D4/D5 fixes — device-verification defects (2026-12-10)
+
+Branch: `feat/notification-kit-oem-coverage-2026-12-10`, base
+`32c49fe58b8c1bea11309ce9cc14fb943398f5e1` (Session C corrections round 2
+tip), tree clean apart from this fix round's edits at STEP 0. Base
+measured before any edit: package 248 passed, coverage 845/845 = 100%,
+example 73 passed. **full suite run after last code change: yes** — both
+full suites below ran on the final code in this commit (measured at the
+working tree on base `32c49fe…`, before the local commit was cut).
+Sessions A, B, and C were not redone; the Session A scheduler is
+unchanged; D2/D3, P4/P5/P6, the reboot investigation, and R2-P3 were not
+touched. No new dependency, no new platform channel, no new opener.
+Local commit only; no push, no PR, no merge, no deploy.
+
+### D5 — exact-alarm fallback record now persists across restarts
+
+Root cause: `DefaultDeviceCapabilityService._exactAlarmFallbackUsed` was
+in-memory only, so a recorded fallback reset to `null` (unknown) after a
+process restart, violating the Session B sticky design.
+
+Fix (`lib/src/core/device_capability.dart`): the constructor gains an
+optional `Box<String>? capabilityBox` — the kit's existing Hive layer
+(`hive_ce`, already a dependency; no new dependency added), following the
+established pattern of the other Hive-backed kit stores whose box
+lifecycle the app owns. When a box is supplied, the constructor seeds
+the record from key `exactAlarmFallbackStorageKey`
+(`'exact_alarm_fallback_used'`, storing `'true'`/`'false'`; any other
+stored value reads as unknown/`null`) and `recordExactAlarmFallbackUsed`
+keeps its sticky semantics (once `true`, never erased) and writes the
+recorded value through to the box. The recorder signature is unchanged
+(synchronous `void`), so the write is issued without awaiting it. Without
+a box, behavior is exactly as before (in memory only). The example wires
+this in `example/lib/main.dart`: it opens a `'device_capabilities'` Hive
+string box and passes it as `capabilityBox`.
+
+Tests (new group `persisted exact-alarm fallback record (D5)` in
+`test/core/device_capability_test.dart`, RED first — compile failure on
+the missing parameter/key — then GREEN): `null` until first recording
+against a fresh/empty store; a recorded fallback survives a fresh
+service instance over the same store after the box is closed and
+reopened from disk (simulating a new process, not a new object sharing
+in-memory state); `false` recorded first is overwritten by a later
+`true` (including a fresh instance reading back `false` before the
+overwrite); `true` is never erased by a later `false`; an unrecognized
+stored value reads as unknown.
+
+### D4 — one shared copy source for both permission paths
+
+Both paths now render constants from one shared source,
+`example/lib/permission_copy.dart`: `kPermanentlyDeniedPermissionCopy`
+("Notifications are blocked. The app cannot ask again — open Settings to
+turn them on.") for the permanently-denied state
+(`NotificationPermissionStatus.permanentlyDenied`, Android USER_FIXED),
+and `kDeniedPermissionCopy` for the merely-denied state — the counterpart
+constant is `NotificationPermissionStatus.denied` (the Dart counterpart
+of the Android USER_SET / denied-once flag). The home permission card
+(`example/lib/pages/notification_demo_page.dart`, request path) and the
+inbox banner (`example/lib/pages/inbox_page.dart`, status path) both use
+these constants, so the two paths cannot drift again. The home card
+previously used its own short strings ('Notifications are denied' /
+'Notifications are blocked'); its two existing test pins were updated to
+the shared copy. The health page's compact snapshot labels
+('Notifications denied' / 'Notifications blocked' in `_permissionLabel`)
+are a different, short-label surface and are unchanged.
+
+Load-bearing platform limitation, stated honestly: unifying the copy
+does not make the Android *status* path able to detect USER_FIXED.
+In the locked upstream `permission_handler_android` 14.2.1,
+`PermissionManager.checkPermissionStatus` documents that a status check
+can never resolve to permanently-denied on Android (the OS reports a
+permanently denied permission exactly like a never-requested or
+just-denied one; only the request path, via `toPermissionStatus`, can
+resolve to permanently denied). So on a real Android device the inbox
+status path can still read `denied` where the request path would resolve
+`permanentlyDenied`. The same-copy guarantee therefore holds whenever
+the state *is* permanently denied (the request path, and the status
+path on platforms/fakes that can report it); closing the detection gap
+would require changing permission-status semantics and is out of scope
+here (new-API stop). No device PASS is claimed for this (see the device
+table below).
+
+Tests (RED first, then GREEN): two new cross-path widget tests in
+`example/test/demo_app_test.dart` — home card and inbox show the same
+permanently-denied copy in the `permanentlyDenied` state, and the same
+denied copy in the `denied` state — plus the two updated home-card pins
+in `example/test/notification_demo_page_test.dart`.
+
+### D1 — Phone Master walkthrough steps are tappable (or say why not)
+
+The Transsion entry in `example/lib/brand_reliability_checklist.dart`
+gains parallel per-step data: `stepDestinations` and
+`stepNoTargetReasonsAr` (test-asserted to match `stepsAr` in length).
+Step mapping:
+
+1. "Open Phone Master > Toolbox > Auto-start management" — **no
+   destination**. Reason (Arabic, always visible under the step):
+   Phone Master cannot be opened automatically from here because no
+   verified component exists (the single-source Gist component in the
+   Phase 1 catalog is explicitly unverified and not shipped; Transsion
+   component attempts remain skipped entirely per Sessions A/B); open
+   Phone Master manually, then Toolbox, then Auto-start management.
+2. "Allow the app's autostart from the list" — **no destination**.
+   Reason (Arabic): this toggle is performed manually inside Phone
+   Master after step 1; no settings page opens or performs it.
+3. "App management > app list > choose the app" — destination
+   `OemSettingsDestination.appInfo` (opens this app's App Info directly).
+4. "Battery: allow background activity, stop idle-stop" — destination
+   `OemSettingsDestination.batteryOptimization` (battery-optimization
+   settings; the existing platform handler falls back to App Info when
+   that page cannot be opened).
+
+All four steps render tappable (keys
+`checklist-step-transsion-1`..`4`, minimum 48dp target) through the same
+existing opener as the checklist buttons
+(`_open` → `capabilities.openSettings(destination)`, same platform
+channel; no second channel or opener built). Steps 1–2 invoke no
+opener; tapping one surfaces its documented reason in a SnackBar, and
+the reason is also permanently visible inline (keys
+`checklist-step-reason-transsion-1`/`2`) — nothing is silently static.
+Other brands' steps are unchanged plain rows (D1 is scoped to the
+Phone Master walkthrough); the Transsion entry still has no OEM button.
+
+Tests (RED first — compile failure on the missing fields — then GREEN):
+a data test asserting the exact destination list
+(`[null, null, appInfo, batteryOptimization]`), non-empty Arabic reasons
+for steps 1–2, null reasons for steps 3–4, and no inline English
+technical terms in the reasons; and a widget test asserting all four
+step keys exist under the Transsion card, both reason keys render the
+documented reason text, tapping step 3 invokes the opener with
+`appInfo`, tapping step 4 with `batteryOptimization`, and tapping steps
+1 and 2 shows the reason SnackBar while never invoking the opener.
+
+### Device verification — NEEDS DEVICE (no PASS claimed)
+
+`adb devices` was empty at session start and again at the end; no
+emulator was used and no device evidence was faked. All three rows are
+therefore **NEEDS DEVICE**, not PASS:
+
+| Defect | Required on-device evidence (Infinix X6882) | Result |
+|---|---|---|
+| D1 | Tap a Phone Master walkthrough step; screenshot + dumpsys showing Phone Master or the fallback target opens | NEEDS DEVICE |
+| D4 | Reach USER_FIXED; screenshot both home-card and inbox paths showing the same permanently-denied copy | NEEDS DEVICE |
+| D5 | Trigger/set a fallback, kill the process, relaunch; health page still shows the fallback as used | NEEDS DEVICE |
+
+Separately from the missing device: steps 1–2 genuinely cannot open
+Phone Master or any settings page (reasons above), so even with a device
+those two steps are expected to show their reason, not open a page; and
+the D4 status-path detection limitation above is an upstream platform
+limit that a device run would still exhibit.
+
+### Gates (measured, final code)
+
+Focused during work: package `test/core/device_capability_test.dart`
+**21 passed**; example demo+inbox+demo-page+checklist set **50 passed**.
+Final: package `flutter analyze` clean; `dart format
+--set-exit-if-changed lib test` clean (49 files, 0 changed);
+`flutter test --coverage` **253 passed** (+5 D5 tests vs 248), coverage
+**854/854 = 100%** (+9 lines, no uncovered `DA` lines — floor raised,
+not breached). Example: `flutter analyze` clean; `dart format` clean
+(24 files, 0 changed, +1 `permission_copy.dart`); `flutter test`
+**77 passed** (+4 vs 73: two D4 cross-path tests, two D1 tests;
+existing pins updated where the shared copy replaced the home card's
+short strings). Bidirectional shared-code trigger applied: this round
+touches shared package code used by the example
+(`capabilityBox` on `DefaultDeviceCapabilityService`), so both full
+suites were run, as above. CI remains the backstop, not a substitute.
+
+Files in this commit: `lib/src/core/device_capability.dart` (+ package
+tests); example `lib/main.dart`, `lib/permission_copy.dart` (new),
+`lib/brand_reliability_checklist.dart`,
+`lib/pages/brand_reliability_checklist_page.dart`,
+`lib/pages/inbox_page.dart`, `lib/pages/notification_demo_page.dart`
+(+ example tests); `README.md`; this report.

@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_notification_kit/flutter_notification_kit.dart';
 
+import '../permission_copy.dart';
+
 /// Example inbox that reads notifications through the repository and cubit.
 ///
 /// The screen is example code only. A real app owns the same three pieces:
@@ -175,10 +177,8 @@ class _InboxPageState extends State<InboxPage> {
             Expanded(
               child: Text(
                 permanentlyDenied
-                    ? 'Notifications are blocked. The app cannot ask again — '
-                          'open Settings to turn them on.'
-                    : 'Notifications are off. Reminders will not arrive '
-                          'until they are turned on.',
+                    ? kPermanentlyDeniedPermissionCopy
+                    : kDeniedPermissionCopy,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: Theme.of(context).colorScheme.onErrorContainer,
                 ),

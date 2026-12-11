@@ -167,7 +167,13 @@ void main() {
     );
     await pumpDemoPage(tester, service);
 
-    expect(find.text('Notifications are denied'), findsOneWidget);
+    expect(
+      find.text(
+        'Notifications are off. Reminders will not arrive until they are '
+        'turned on.',
+      ),
+      findsOneWidget,
+    );
     expect(
       find.text(
         'Notifications are local only. Allow them so status updates and '
@@ -191,7 +197,13 @@ void main() {
     );
     await pumpDemoPage(tester, service);
 
-    expect(find.text('Notifications are blocked'), findsOneWidget);
+    expect(
+      find.text(
+        'Notifications are blocked. The app cannot ask again — '
+        'open Settings to turn them on.',
+      ),
+      findsOneWidget,
+    );
     await tester.tap(find.byKey(const Key('open-settings')));
     await tester.pumpAndSettle();
 

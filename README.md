@@ -242,7 +242,10 @@ alarms denied) — never on a normal exact schedule and never on a failed
 one — so until a real fallback happens
 `snapshot().exactAlarmFallbackUsed` stays `null` (unknown — not "fallback never
 used"); recording is sticky, so a later exact success does not erase an
-earlier fallback.
+earlier fallback. Supply a Hive string box as `capabilityBox` when
+constructing `DefaultDeviceCapabilityService` to persist that recorded
+value across process restarts (the example app does); without a box the
+record is in memory only and resets on restart.
 
 The scheduler audits the platform pending count on every call, so combined
 reminder and non-reminder notifications stay within the kit ceiling: iOS 60
@@ -269,6 +272,12 @@ evidence (the Samsung Never-sleeping-apps deeplink is the only official OEM
 deeplink), then battery optimization settings, then App Info — and returns
 every recorded attempt as data. Attempts are the authoritative record; logs
 are secondary. Transsion and OnePlus skip the component attempt entirely.
+In the example app's brand checklist, the Transsion walkthrough steps that
+map to system settings are tappable through the same targeted opener
+(App Info for app management, battery-optimization settings for
+background activity); the two steps inside Phone Master itself carry an
+explicit reason instead, because no verified component opens Phone Master
+and no settings page performs its in-app autostart toggle.
 Build the health-check screen from the snapshot plus the recorded attempts:
 render `null` battery/fallback states as unknown, and show which attempted
 target actually launched (the first attempt with `launched == true`). The

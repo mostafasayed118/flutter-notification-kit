@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/services.dart';
+import 'package:hive_ce/hive.dart';
 
 import '../models/device_brand.dart';
 import '../models/device_capability.dart';
@@ -30,6 +33,8 @@ abstract interface class DeviceCapabilityService {
   /// for the lifetime of the service, so a later exact success does not
   /// erase the fact that a fallback happened. Until the first call,
   /// [DeviceHealthSnapshot.exactAlarmFallbackUsed] is null (unknown).
+  /// The default implementation also persists the recorded value when
+  /// constructed with a Hive capability box, so it survives restarts.
   void recordExactAlarmFallbackUsed(bool used);
 
   /// Reads the current capability snapshot without prompting.
@@ -63,7 +68,10 @@ class DefaultDeviceCapabilityService implements DeviceCapabilityService {
   ///
   /// [notifications] supplies permission and exact-alarm state.
   /// [deviceInfoProvider] defaults to reading `device_info_plus`.
-  /// [channel] is injectable for contract tests.
+  /// [channel] is injectable for contract tests. [capabilityBox], when
+  /// supplied, persists the exact-alarm fallback record across process
+  /// restarts; the application owns the box lifecycle and calls
+  /// `Hive.init` itself, matching the other Hive-backed kit stores.
   DefaultDeviceCapabilityService({
     required LocalNotificationService notifications,
     DeviceInfoProvider? deviceInfoProvider,
@@ -71,26 +79,51 @@ class DefaultDeviceCapabilityService implements DeviceCapabilityService {
       'flutter_notification_kit/oem_settings',
     ),
     NotificationLogger logger = const NoopNotificationLogger(),
+    Box<String>? capabilityBox,
   }) : _notifications = notifications,
        _deviceInfoProvider = deviceInfoProvider ?? _pluginDeviceInfo,
        _channel = channel,
-       _logger = logger;
+       _logger = logger,
+       _capabilityBox = capabilityBox,
+       _exactAlarmFallbackUsed = _parseStoredFallback(
+         capabilityBox?.get(exactAlarmFallbackStorageKey),
+       );
 
   /// Method channel the host activity implements for OEM settings.
   static const String channelName = 'flutter_notification_kit/oem_settings';
+
+  /// Key holding the persisted exact-alarm fallback record ('true'/'false').
+  static const String exactAlarmFallbackStorageKey =
+      'exact_alarm_fallback_used';
 
   final LocalNotificationService _notifications;
   final DeviceInfoProvider _deviceInfoProvider;
   final MethodChannel _channel;
   final NotificationLogger _logger;
+  final Box<String>? _capabilityBox;
 
   List<OemDeepLinkAttempt> _lastDeepLinkAttempts = const <OemDeepLinkAttempt>[];
 
   bool? _exactAlarmFallbackUsed;
 
+  static bool? _parseStoredFallback(String? raw) => switch (raw) {
+    'true' => true,
+    'false' => false,
+    _ => null,
+  };
+
   @override
   void recordExactAlarmFallbackUsed(bool used) {
     _exactAlarmFallbackUsed = (_exactAlarmFallbackUsed ?? false) || used;
+    final box = _capabilityBox;
+    if (box != null) {
+      unawaited(
+        box.put(
+          exactAlarmFallbackStorageKey,
+          _exactAlarmFallbackUsed.toString(),
+        ),
+      );
+    }
   }
 
   /// Attempts recorded by the most recent [openReliabilitySettings] call.

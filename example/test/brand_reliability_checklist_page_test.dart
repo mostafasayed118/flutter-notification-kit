@@ -141,4 +141,116 @@ void main() {
       contains(OemSettingsDestination.appInfo),
     );
   });
+
+  test('transsion steps declare destinations and no-target reasons', () {
+    final transsion = brandChecklistEntries.singleWhere(
+      (BrandChecklistEntry entry) => entry.brand == DeviceBrand.transsion,
+    );
+
+    expect(transsion.stepDestinations, hasLength(transsion.stepsAr.length));
+    expect(transsion.stepDestinations, <OemSettingsDestination?>[
+      null,
+      null,
+      OemSettingsDestination.appInfo,
+      OemSettingsDestination.batteryOptimization,
+    ]);
+    expect(
+      transsion.stepNoTargetReasonsAr,
+      hasLength(transsion.stepsAr.length),
+    );
+    expect(transsion.stepNoTargetReasonsAr[0]!.length, greaterThan(0));
+    expect(transsion.stepNoTargetReasonsAr[1]!.length, greaterThan(0));
+    expect(transsion.stepNoTargetReasonsAr[2], isNull);
+    expect(transsion.stepNoTargetReasonsAr[3], isNull);
+
+    final english = RegExp(r'[A-Za-z]{3,}');
+    for (final reason in transsion.stepNoTargetReasonsAr) {
+      if (reason != null) {
+        expect(english.hasMatch(reason), isFalse, reason: reason);
+      }
+    }
+  });
+
+  testWidgets(
+    'transsion walkthrough steps are tappable with expected targets',
+    (WidgetTester tester) async {
+      final capabilities = FakeDeviceCapabilityService(
+        brand: DeviceBrand.transsion,
+      );
+      final transsion = brandChecklistEntries.singleWhere(
+        (BrandChecklistEntry entry) => entry.brand == DeviceBrand.transsion,
+      );
+
+      await pumpChecklist(tester, capabilities);
+
+      final transsionCard = find.byKey(const Key('checklist-entry-transsion'));
+      for (var step = 1; step <= transsion.stepsAr.length; step++) {
+        expect(
+          find.descendant(
+            of: transsionCard,
+            matching: find.byKey(Key('checklist-step-transsion-$step')),
+          ),
+          findsOneWidget,
+        );
+      }
+
+      // Steps 1-2 live inside Phone Master: no verified component opens
+      // it and no settings page performs the in-app toggle, so each must
+      // carry its documented reason inline instead of staying silently
+      // static.
+      for (final step in <int>[1, 2]) {
+        final reasonKey = Key('checklist-step-reason-transsion-$step');
+        final reasonFinder = find.descendant(
+          of: transsionCard,
+          matching: find.byKey(reasonKey),
+        );
+        expect(reasonFinder, findsOneWidget);
+        expect(
+          tester.widget<Text>(reasonFinder).data,
+          transsion.stepNoTargetReasonsAr[step - 1],
+        );
+      }
+
+      await tester.ensureVisible(
+        find.byKey(const Key('checklist-step-transsion-3')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('checklist-step-transsion-3')));
+      await tester.pumpAndSettle();
+      expect(capabilities.openedDestinations, <OemSettingsDestination>[
+        OemSettingsDestination.appInfo,
+      ]);
+
+      await tester.ensureVisible(
+        find.byKey(const Key('checklist-step-transsion-4')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('checklist-step-transsion-4')));
+      await tester.pumpAndSettle();
+      expect(capabilities.openedDestinations, <OemSettingsDestination>[
+        OemSettingsDestination.appInfo,
+        OemSettingsDestination.batteryOptimization,
+      ]);
+
+      // A no-target step tap surfaces its reason and never invokes the
+      // opener.
+      await tester.ensureVisible(
+        find.byKey(const Key('checklist-step-transsion-2')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('checklist-step-transsion-2')));
+      await tester.pumpAndSettle();
+      expect(find.byType(SnackBar), findsOneWidget);
+      expect(capabilities.openedDestinations, hasLength(2));
+
+      await tester.ensureVisible(
+        find.byKey(const Key('checklist-step-transsion-1')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('checklist-step-transsion-1')));
+      await tester.pumpAndSettle();
+      expect(find.byType(SnackBar), findsOneWidget);
+      expect(capabilities.openedDestinations, hasLength(2));
+    },
+  );
 }

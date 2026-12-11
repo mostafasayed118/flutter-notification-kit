@@ -25,6 +25,8 @@ class BrandChecklistEntry {
     required this.titleAr,
     required this.stepsAr,
     required this.termsEn,
+    this.stepDestinations = const <OemSettingsDestination?>[],
+    this.stepNoTargetReasonsAr = const <String?>[],
     this.priority = false,
     this.researchOnly = true,
   });
@@ -40,6 +42,19 @@ class BrandChecklistEntry {
 
   /// English technical terms, rendered as chips in a separate row.
   final List<String> termsEn;
+
+  /// Optional per-step settings destinations, parallel to [stepsAr]
+  /// (same length when non-empty). A null entry means the step cannot
+  /// open a settings page through the existing opener; it must then
+  /// carry a reason in [stepNoTargetReasonsAr]. Entries that leave this
+  /// empty render their steps as plain text.
+  final List<OemSettingsDestination?> stepDestinations;
+
+  /// Optional per-step reasons, parallel to [stepsAr] (same length when
+  /// non-empty). Non-null entries explain, in Arabic, why a step opens
+  /// nothing and what the user does manually instead. Null for steps
+  /// that open a destination.
+  final List<String?> stepNoTargetReasonsAr;
 
   /// Catalog-prioritised entry (Egypt rollout priority; see the basis
   /// note on [BrandChecklistEntry]).
@@ -86,6 +101,27 @@ const List<BrandChecklistEntry> brandChecklistEntries = <BrandChecklistEntry>[
       'Auto-start management',
       'Allow background activity',
       'Stop app when idle',
+    ],
+    // Steps 1-2 happen inside Phone Master itself: no verified public
+    // component opens it (single-source Gist only, per the Phase 1
+    // catalog) and no settings page performs the in-app autostart
+    // toggle, so both carry an explicit manual reason instead of a
+    // destination. Step 3 opens this app's App Info directly; step 4
+    // opens battery-optimization settings (the platform handler falls
+    // back to App Info when that page cannot be opened).
+    stepDestinations: <OemSettingsDestination?>[
+      null,
+      null,
+      OemSettingsDestination.appInfo,
+      OemSettingsDestination.batteryOptimization,
+    ],
+    stepNoTargetReasonsAr: <String?>[
+      'لا يمكن فتح مدير الهاتف تلقائيا من هنا لعدم وجود مكوّن موثّق؛ '
+          'افتحه يدويا ثم صندوق الأدوات ثم إدارة البدء التلقائي.',
+      'يتم هذا التبديل يدويا داخل مدير الهاتف بعد الخطوة السابقة؛ '
+          'لا توجد صفحة إعدادات تفتحه تلقائيا.',
+      null,
+      null,
     ],
   ),
   BrandChecklistEntry(

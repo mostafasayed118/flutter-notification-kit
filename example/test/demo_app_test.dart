@@ -474,4 +474,78 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(minutes: 5));
   });
+
+  testWidgets('home card and inbox show the same permanently denied copy', (
+    WidgetTester tester,
+  ) async {
+    final service = FakeLocalNotificationService(
+      permission: NotificationPermissionStatus.permanentlyDenied,
+    );
+
+    await tester.pumpWidget(
+      NotificationKitDemoApp(
+        notificationService: service,
+        repository: repository,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text(
+        'Notifications are blocked. The app cannot ask again — '
+        'open Settings to turn them on.',
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const Key('open-inbox')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(InboxPage), findsOneWidget);
+    expect(
+      find.text(
+        'Notifications are blocked. The app cannot ask again — '
+        'open Settings to turn them on.',
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('home card and inbox show the same denied copy', (
+    WidgetTester tester,
+  ) async {
+    final service = FakeLocalNotificationService(
+      permission: NotificationPermissionStatus.denied,
+    );
+
+    await tester.pumpWidget(
+      NotificationKitDemoApp(
+        notificationService: service,
+        repository: repository,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text(
+        'Notifications are off. Reminders will not arrive '
+        'until they are turned on.',
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const Key('open-inbox')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(InboxPage), findsOneWidget);
+    expect(
+      find.text(
+        'Notifications are off. Reminders will not arrive '
+        'until they are turned on.',
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
 }

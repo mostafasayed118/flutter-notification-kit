@@ -1,8 +1,11 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_notification_kit/flutter_notification_kit.dart';
 import 'package:flutter_notification_kit/src/core/device_capability.dart';
 import 'package:flutter_notification_kit/src/core/notification_rolling_scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive_ce/hive.dart';
 
 import '../helpers/fake_local_notification_service.dart';
 import '../helpers/notification_fixtures.dart';
@@ -467,5 +470,127 @@ void main() {
         expect(attempts.single.error, 'oem_fail');
       },
     );
+  });
+
+  group('persisted exact-alarm fallback record (D5)', () {
+    late Directory tempDir;
+    var boxIndex = 0;
+    final openBoxes = <Box<String>>[];
+
+    setUpAll(() async {
+      tempDir = await Directory.systemTemp.createTemp(
+        'notification_kit_capability_',
+      );
+      Hive.init(tempDir.path);
+    });
+
+    tearDown(() async {
+      for (final box in openBoxes) {
+        await box.close();
+      }
+      openBoxes.clear();
+    });
+
+    tearDownAll(() async {
+      await Hive.deleteFromDisk();
+      await tempDir.delete(recursive: true);
+    });
+
+    Future<Box<String>> openFallbackBox(String name) async {
+      final box = await Hive.openBox<String>(name);
+      openBoxes.add(box);
+      return box;
+    }
+
+    Future<String> freshBoxName() async {
+      boxIndex++;
+      return 'capability_fallback_$boxIndex';
+    }
+
+    DefaultDeviceCapabilityService buildPersisted(Box<String> box) {
+      messenger.setMockMethodCallHandler(_oemChannel, (MethodCall call) async {
+        if (call.method == 'isIgnoringBatteryOptimizations') {
+          return true;
+        }
+        return null;
+      });
+      return DefaultDeviceCapabilityService(
+        notifications: notifications,
+        deviceInfoProvider: () async => _info(),
+        channel: _oemChannel,
+        logger: logger,
+        capabilityBox: box,
+      );
+    }
+
+    test('null until first recording against a fresh/empty store', () async {
+      final box = await openFallbackBox(await freshBoxName());
+      final service = buildPersisted(box);
+
+      expect((await service.snapshot()).exactAlarmFallbackUsed, isNull);
+    });
+
+    test(
+      'recorded fallback survives a fresh instance over the same store',
+      () async {
+        final name = await freshBoxName();
+        final firstBox = await openFallbackBox(name);
+        final first = buildPersisted(firstBox);
+        first.recordExactAlarmFallbackUsed(true);
+        expect((await first.snapshot()).exactAlarmFallbackUsed, isTrue);
+
+        // Simulate a process restart: close the box, reopen from disk,
+        // and build a brand-new service instance over it.
+        await firstBox.close();
+        openBoxes.remove(firstBox);
+        final reopenedBox = await openFallbackBox(name);
+        final second = buildPersisted(reopenedBox);
+
+        expect((await second.snapshot()).exactAlarmFallbackUsed, isTrue);
+      },
+    );
+
+    test('false recorded first is overwritten by a later true', () async {
+      final box = await openFallbackBox(await freshBoxName());
+      final service = buildPersisted(box);
+
+      service.recordExactAlarmFallbackUsed(false);
+      expect((await service.snapshot()).exactAlarmFallbackUsed, isFalse);
+
+      final freshAfterFalse = buildPersisted(box);
+      expect(
+        (await freshAfterFalse.snapshot()).exactAlarmFallbackUsed,
+        isFalse,
+      );
+
+      service.recordExactAlarmFallbackUsed(true);
+      expect((await service.snapshot()).exactAlarmFallbackUsed, isTrue);
+
+      final fresh = buildPersisted(box);
+      expect((await fresh.snapshot()).exactAlarmFallbackUsed, isTrue);
+    });
+
+    test('true is never erased by a later false', () async {
+      final box = await openFallbackBox(await freshBoxName());
+      final service = buildPersisted(box);
+
+      service.recordExactAlarmFallbackUsed(true);
+      service.recordExactAlarmFallbackUsed(false);
+      expect((await service.snapshot()).exactAlarmFallbackUsed, isTrue);
+
+      final fresh = buildPersisted(box);
+      expect((await fresh.snapshot()).exactAlarmFallbackUsed, isTrue);
+    });
+
+    test('an unrecognized stored value reads as unknown', () async {
+      final box = await openFallbackBox(await freshBoxName());
+      await box.put(
+        DefaultDeviceCapabilityService.exactAlarmFallbackStorageKey,
+        'garbage',
+      );
+      final service = buildPersisted(box);
+
+      expect((await service.snapshot()).exactAlarmFallbackUsed, isNull);
+    });
   });
 }
