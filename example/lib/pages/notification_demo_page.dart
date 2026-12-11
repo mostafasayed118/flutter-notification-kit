@@ -1,6 +1,6 @@
 // ignore_for_file: implementation_imports
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_notification_kit/flutter_notification_kit.dart';
 import 'package:flutter_notification_kit/src/data/datasources/mock_notification_remote_data_source.dart';
 

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_notification_kit/flutter_notification_kit.dart';
 
 /// Stand in for the real app screen that owns a notification route.
