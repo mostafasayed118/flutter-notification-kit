@@ -2,6 +2,7 @@ import 'package:bloc/bloc.dart';
 
 import '../../core/notification_kit_exception.dart';
 import '../../core/notification_logger.dart';
+import '../../domain/usecases/clear_notifications.dart';
 import '../../domain/usecases/get_notifications.dart';
 import '../../domain/usecases/mark_as_read.dart';
 import '../../models/app_notification.dart';
@@ -13,14 +14,17 @@ class NotificationsCubit extends Cubit<NotificationsState> {
   NotificationsCubit({
     required GetNotifications getNotifications,
     required MarkAsRead markAsRead,
+    required ClearNotifications clearNotifications,
     NotificationLogger logger = const NoopNotificationLogger(),
   }) : _getNotifications = getNotifications,
        _markAsRead = markAsRead,
+       _clearNotifications = clearNotifications,
        _logger = logger,
        super(const NotificationsInitial());
 
   final GetNotifications _getNotifications;
   final MarkAsRead _markAsRead;
+  final ClearNotifications _clearNotifications;
   final NotificationLogger _logger;
   int _loadSequence = 0;
 
@@ -108,6 +112,27 @@ class NotificationsCubit extends Cubit<NotificationsState> {
         isStale: latest.isStale,
       ),
     );
+  }
+
+  /// Clears every cached notification and resets to the initial state,
+  /// for example when the signed-in account signs out.
+  ///
+  /// The unread count returns to zero with the reset, a second call is
+  /// safe, and a load already in flight is discarded instead of emitting
+  /// the previous account's notifications again. Cancelling scheduled
+  /// local notifications and clearing shade entries stays with the
+  /// `LocalNotificationService` (`cancelAll`); callers signing out should
+  /// run both, as the example app's logout action does.
+  Future<void> clearForLogout() async {
+    _loadSequence++;
+    try {
+      await _clearNotifications();
+    } catch (error) {
+      _logger.warning('Clearing notifications on logout failed.', error);
+    }
+    if (!isClosed) {
+      emit(const NotificationsInitial());
+    }
   }
 
   String _messageFor(Object error) {

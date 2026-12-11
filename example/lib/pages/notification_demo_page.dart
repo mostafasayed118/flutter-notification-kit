@@ -1,6 +1,7 @@
 // ignore_for_file: implementation_imports
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_notification_kit/flutter_notification_kit.dart';
 import 'package:flutter_notification_kit/src/core/notification_rolling_scheduler.dart';
 import 'package:flutter_notification_kit/src/data/datasources/mock_notification_remote_data_source.dart';
@@ -239,6 +240,25 @@ class _NotificationDemoPageState extends State<NotificationDemoPage> {
     await Navigator.of(context).pushNamed(DeviceHealthPage.routeName);
   }
 
+  Future<void> _logout() async {
+    final cubit = context.read<NotificationsCubit>();
+    try {
+      await widget.service.cancelAll();
+      await cubit.clearForLogout();
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      _showMessage('Could not sign out.');
+      return;
+    }
+    if (!mounted) {
+      return;
+    }
+    setState(() => _unreadCount = 0);
+    _showMessage('Signed out. Notifications cleared.');
+  }
+
   Future<void> _openInbox() async {
     await Navigator.of(context).pushNamed(InboxPage.routeName);
     if (mounted) {
@@ -288,6 +308,12 @@ class _NotificationDemoPageState extends State<NotificationDemoPage> {
             tooltip: 'Cancel all notifications',
             onPressed: _cancelAll,
             icon: const Icon(Icons.clear_all),
+          ),
+          IconButton(
+            key: const Key('logout'),
+            tooltip: 'Log out',
+            onPressed: _logout,
+            icon: const Icon(Icons.logout_outlined),
           ),
         ],
       ),

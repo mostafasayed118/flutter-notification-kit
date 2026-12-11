@@ -23,6 +23,7 @@ void main() {
         'src/data/datasources/notification_local_data_source.dart',
         'src/data/datasources/notification_remote_data_source.dart',
         'src/domain/notification_repository.dart',
+        'src/domain/usecases/clear_notifications.dart',
         'src/domain/usecases/get_notifications.dart',
         'src/domain/usecases/mark_as_read.dart',
         'src/models/app_notification.dart',

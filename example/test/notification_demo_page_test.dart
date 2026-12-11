@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_notification_kit/flutter_notification_kit.dart';
 import 'package:flutter_notification_kit/src/data/datasources/mock_notification_remote_data_source.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,15 +15,23 @@ Future<void> pumpDemoPage(
   FakeNotificationRepository? repository,
   MockNotificationRemoteDataSource? mockRemote,
 }) async {
+  final effectiveRepository = repository ?? FakeNotificationRepository();
   await tester.pumpWidget(
     MaterialApp(
       locale: const Locale('ar'),
       supportedLocales: const <Locale>[Locale('ar'), Locale('en')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      home: NotificationDemoPage(
-        service: service,
-        repository: repository ?? FakeNotificationRepository(),
-        mockRemote: mockRemote,
+      home: BlocProvider<NotificationsCubit>(
+        create: (_) => NotificationsCubit(
+          getNotifications: GetNotifications(effectiveRepository),
+          markAsRead: MarkAsRead(effectiveRepository),
+          clearNotifications: ClearNotifications(effectiveRepository),
+        ),
+        child: NotificationDemoPage(
+          service: service,
+          repository: effectiveRepository,
+          mockRemote: mockRemote,
+        ),
       ),
     ),
   );
@@ -310,6 +319,21 @@ void main() {
 
     expect(service.cancelAllCalls, 1);
     expect(find.text('All notifications cancelled.'), findsOneWidget);
+  });
+
+  testWidgets('logout cancels local notifications and clears the cache', (
+    WidgetTester tester,
+  ) async {
+    final service = FakeLocalNotificationService();
+    final repository = FakeNotificationRepository();
+    await pumpDemoPage(tester, service, repository: repository);
+
+    await tester.tap(find.byKey(const Key('logout')));
+    await tester.pumpAndSettle();
+
+    expect(service.cancelAllCalls, 1);
+    expect(repository.clearCalls, 1);
+    expect(find.text('Signed out. Notifications cleared.'), findsOneWidget);
   });
 
   testWidgets('reports a notification failure without crashing', (

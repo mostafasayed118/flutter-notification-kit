@@ -41,6 +41,7 @@ void main() {
     cubit = NotificationsCubit(
       getNotifications: GetNotifications(repository),
       markAsRead: MarkAsRead(repository),
+      clearNotifications: ClearNotifications(repository),
     );
     opened = <NotificationLink>[];
   });
@@ -326,6 +327,7 @@ void main() {
       final staleCubit = NotificationsCubit(
         getNotifications: GetNotifications(realRepository),
         markAsRead: MarkAsRead(realRepository),
+        clearNotifications: ClearNotifications(realRepository),
       );
       addTearDown(staleCubit.close);
 
