@@ -20,7 +20,10 @@ class NotificationRepositoryImpl implements NotificationRepository {
   ///
   /// [remoteTimeout] bounds each remote attempt. [retryBaseDelay] is the
   /// initial full jitter base; the repository makes at most three attempts.
-  /// [now] is the clock used for cache retention.
+  /// [now] is the clock used for cache retention. [maxCacheAge] and
+  /// [maxCachedItems] bound what the cache retains (defaults: 30 days,
+  /// 100 items, matching `NotificationKitConfig`); pass the config values
+  /// to keep one retention policy for the app.
   NotificationRepositoryImpl({
     required NotificationRemoteDataSource remote,
     required NotificationLocalDataSource local,
@@ -29,17 +32,19 @@ class NotificationRepositoryImpl implements NotificationRepository {
     Duration retryBaseDelay = const Duration(milliseconds: 500),
     Future<void> Function(Duration) retryDelay = _defaultRetryDelay,
     DateTime Function() now = _systemNow,
+    Duration maxCacheAge = const Duration(days: 30),
+    int maxCachedItems = 100,
   }) : _remote = remote,
        _local = local,
        _logger = logger,
        _remoteTimeout = remoteTimeout,
        _retryBaseDelay = retryBaseDelay,
        _retryDelay = retryDelay,
-       _now = now;
+       _now = now,
+       _maxCacheAge = maxCacheAge,
+       _maxCachedItems = maxCachedItems;
 
   static const int _maxAttempts = 3;
-  static const int _maxCachedItems = 100;
-  static const Duration _maxCacheAge = Duration(days: 30);
 
   final NotificationRemoteDataSource _remote;
   final NotificationLocalDataSource _local;
@@ -48,6 +53,8 @@ class NotificationRepositoryImpl implements NotificationRepository {
   final Duration _retryBaseDelay;
   final Future<void> Function(Duration) _retryDelay;
   final DateTime Function() _now;
+  final Duration _maxCacheAge;
+  final int _maxCachedItems;
   final Random _random = Random();
   Future<void> _writeTail = Future<void>.value();
 

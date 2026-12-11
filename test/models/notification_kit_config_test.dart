@@ -16,6 +16,8 @@ void main() {
       'promotion': 'promos',
     },
     Set<String> knownTypes = const <String>{'promotion', 'order_confirmed'},
+    Duration cacheMaxAge = const Duration(days: 30),
+    int cacheMaxItems = 100,
   }) {
     return NotificationKitConfig(
       androidIcon: androidIcon,
@@ -25,11 +27,25 @@ void main() {
       schedulingEnabled: schedulingEnabled,
       channelByType: channelByType,
       knownTypes: knownTypes,
+      cacheMaxAge: cacheMaxAge,
+      cacheMaxItems: cacheMaxItems,
     );
   }
 
   test('finds the default channel', () {
     expect(buildConfig().defaultChannel, orders);
+  });
+
+  test('cache retention defaults to 30 days and 100 items', () {
+    const config = NotificationKitConfig(
+      androidIcon: 'ic_notification',
+      channels: <NotificationChannelConfig>[orders, promos],
+      defaultChannelId: 'orders',
+      timeZoneName: 'Africa/Cairo',
+    );
+
+    expect(config.cacheMaxAge, const Duration(days: 30));
+    expect(config.cacheMaxItems, 100);
   });
 
   test('rejects a time zone with an unknown IANA region', () {
@@ -113,6 +129,17 @@ void main() {
             NotificationChannelConfig(id: 'orders', name: 'Duplicate'),
           ],
         ).validate,
+        throwsStateError,
+      );
+    });
+
+    test('rejects a non-positive cache item limit', () {
+      expect(buildConfig(cacheMaxItems: 0).validate, throwsStateError);
+    });
+
+    test('rejects a negative cache age limit', () {
+      expect(
+        buildConfig(cacheMaxAge: const Duration(days: -1)).validate,
         throwsStateError,
       );
     });

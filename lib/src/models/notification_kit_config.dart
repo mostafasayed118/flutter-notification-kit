@@ -13,6 +13,8 @@ class NotificationKitConfig extends Equatable {
     this.schedulingEnabled = true,
     this.channelByType = const <String, String>{},
     this.knownTypes = const <String>{},
+    this.cacheMaxAge = const Duration(days: 30),
+    this.cacheMaxItems = 100,
   });
 
   /// Drawable resource name used as the Android notification icon.
@@ -50,6 +52,14 @@ class NotificationKitConfig extends Equatable {
   /// based on this set. Read it in application code when deciding whether
   /// a type is known.
   final Set<String> knownTypes;
+
+  /// How long cached notifications are retained, counted back from the
+  /// newest. The repository drops older cached items when it writes the
+  /// cache; the returned list is not trimmed by this setting.
+  final Duration cacheMaxAge;
+
+  /// Maximum number of cached notifications retained, newest first.
+  final int cacheMaxItems;
 
   /// The configured default channel.
   NotificationChannelConfig get defaultChannel {
@@ -101,6 +111,12 @@ class NotificationKitConfig extends Equatable {
     if (channels.isEmpty) {
       throw StateError('At least one notification channel is required.');
     }
+    if (cacheMaxItems < 1) {
+      throw StateError('Cache max items must be at least 1.');
+    }
+    if (cacheMaxAge.isNegative) {
+      throw StateError('Cache max age must not be negative.');
+    }
 
     final ids = <String>{};
     for (final channel in channels) {
@@ -138,6 +154,8 @@ class NotificationKitConfig extends Equatable {
     schedulingEnabled,
     channelByType,
     knownTypes,
+    cacheMaxAge,
+    cacheMaxItems,
   ];
 
   static const Set<String> _ianaRegions = <String>{

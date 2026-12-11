@@ -35,6 +35,8 @@ Future<void> main() async {
   final repository = NotificationRepositoryImpl(
     remote: mockRemote,
     local: HiveNotificationLocalDataSource(box: notificationsBox),
+    maxCacheAge: DemoNotificationCatalog.config.cacheMaxAge,
+    maxCachedItems: DemoNotificationCatalog.config.cacheMaxItems,
   );
 
   // Prime the cache so the demo badge starts from the seeded unread count.
