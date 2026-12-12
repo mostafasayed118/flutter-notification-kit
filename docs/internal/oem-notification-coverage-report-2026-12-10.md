@@ -1059,6 +1059,8 @@ This section does not restate the brief's analysis.
 
 ### D4-DETECT - DECIDED 2026-12-12: neutral passive copy, request on tap
 
+> Decided 2026-12-12: passive permission-status copy stays neutral and never claims permanent denial before a request result; every enable action calls `requestPermission()` on tap and branches on that result (granted continues, denied keeps the neutral explainer with retry, permanentlyDenied offers the Settings path).
+
 Decision (owner, 2026-12-12; web research plus both reviewers
 agreeing): passive permission-status copy stays neutral and never
 claims permanent denial before a request result; every enable action
