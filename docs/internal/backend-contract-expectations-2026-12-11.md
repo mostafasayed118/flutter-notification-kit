@@ -1,4 +1,4 @@
-# Backend contract expectations and provisional decisions — 2026-12-11
+# Backend contract expectations and provisional decisions - 2026-12-11
 
 Status: **provisional record, pending Backend input.** No Backend API
 contract exists yet; this document states the exact shape the kit expects
@@ -91,7 +91,7 @@ Actual triggers and values in code (example app, this branch):
   proposed defaults pending senior approval of the exact interval
   (`:3-7`, J-P1-20), and the demo app constructs the trigger with these
   defaults (`example/lib/demo_app.dart:79`).
-- **Background:** `handleBackground()` cancels the timer entirely —
+- **Background:** `handleBackground()` cancels the timer entirely -
   no background polling (`example/lib/inbox_pull_trigger.dart:87-92`;
   paused/hidden/detached wired at `example/lib/demo_app.dart:104-107`).
 - **What counts as success:** the pull is `cubit.load()`; success means
@@ -99,16 +99,16 @@ Actual triggers and values in code (example app, this branch):
   Cache-served (stale) and error states count as failures for backoff
   (`example/lib/demo_app.dart:86-97`).
 - **Fetch-level retry (inside one pull):** the repository already
-  retries transient remote failures — at most 3 attempts, each bounded
+  retries transient remote failures - at most 3 attempts, each bounded
   by a 10-second timeout, with full-jitter backoff from a 500 ms base
   (`NotificationRepositoryImpl` constructor dartdoc,
   `lib/src/data/notification_repository_impl.dart:21-23`); a non-empty
   cache short-circuits to stale data on the first failure (pending P4
-  decision — recorded in the P4 brief, not changed here).
+  decision - recorded in the P4 brief, not changed here).
 
 Recorded as the **provisional default pending Backend input**: if the
 Backend imposes rate limits or a maximum poll frequency (Q5), these
-numbers are the ones that change — in the example-side constants, not
+numbers are the ones that change - in the example-side constants, not
 in kit logic.
 
 ## 4. Retention record
@@ -135,7 +135,7 @@ config**, keeping the defaults:
   into the repository (`example/lib/main.dart:35-40`).
 
 Default behavior is unchanged: existing trim tests (30-day boundary,
-100 most recent — both constructed with defaults) still pin it, plus a
+100 most recent - both constructed with defaults) still pin it, plus a
 new defaults test (101 fresh + 31-day-old → 100 kept, stale dropped)
 and a configured-limits test (1-day / 2-item → only the 2 newest kept).
 
@@ -168,27 +168,27 @@ Relation to logout clear (implemented on the stacked
 cache on logout zeroes the local badge source with the account's data,
 which is the desired behavior under the local-count regime. Under a
 future server-count regime the badge reset on logout must instead come
-from the server's per-account count after re-login — see Q1.
+from the server's per-account count after re-login - see Q1.
 
 ## Sources (read this session)
 
-- `example/lib/demo_app.dart` — trigger wiring `:51-54`, `:78-97`,
+- `example/lib/demo_app.dart` - trigger wiring `:51-54`, `:78-97`,
   `:99-111`; repository construction context `:35-38`.
-- `example/lib/inbox_pull_trigger.dart` — interval constants `:8-17`,
+- `example/lib/inbox_pull_trigger.dart` - interval constants `:8-17`,
   defaults `:40-43`, cap `:68-73`, scheduling `:100-116`.
-- `lib/src/data/notification_repository_impl.dart` — retry dartdoc
+- `lib/src/data/notification_repository_impl.dart` - retry dartdoc
   `:21-23`; pre-change retention consts `:41-42` and trim uses
   recorded in §4.
-- `lib/src/models/notification_kit_config.dart` — config fields as of
+- `lib/src/models/notification_kit_config.dart` - config fields as of
   this commit (§4).
-- `lib/src/data/datasources/notification_remote_data_source.dart:6` —
+- `lib/src/data/datasources/notification_remote_data_source.dart:6` -
   the single fetch seam.
 - `lib/src/data/notification_repository_impl.dart:120` and
-  `lib/src/presentation/cubit/notifications_cubit.dart:44` — local
+  `lib/src/presentation/cubit/notifications_cubit.dart:44` - local
   unread-count sources (§5).
-- `example/lib/pages/notification_demo_page.dart:348-349` — Android
+- `example/lib/pages/notification_demo_page.dart:348-349` - Android
   launcher badge caveat as worded in the example.
 - `docs/internal/p4-p5-p6-decision-briefs-2026-12-11.md` (this branch,
-  `85107ac…`) — P4/P5/P6 decisions still pending; nothing there is
+  `85107ac…`) - P4/P5/P6 decisions still pending; nothing there is
   changed by this record.
 

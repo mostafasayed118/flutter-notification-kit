@@ -17,8 +17,9 @@ void main() {
   test('GetNotifications delegates to the repository', () async {
     final items = <AppNotification>[buildNotification(id: '1')];
     final fetchResult = NotificationFetchResult(notifications: items);
-    when(() => repository.getNotifications())
-        .thenAnswer((_) async => fetchResult);
+    when(
+      () => repository.getNotifications(),
+    ).thenAnswer((_) async => fetchResult);
 
     final result = await GetNotifications(repository)();
 

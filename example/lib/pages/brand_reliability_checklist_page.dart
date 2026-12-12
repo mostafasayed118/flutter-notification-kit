@@ -11,7 +11,7 @@ import '../brand_reliability_checklist.dart';
 /// row. Deep-link buttons are ordered: (a) OEM autostart component
 /// (resolve-checked on the platform side), (b) battery optimization
 /// settings, (c) App Info, (d) Samsung Never-sleeping-apps deeplink on
-/// Samsung only. Transsion and OnePlus skip (a) entirely — their entries
+/// Samsung only. Transsion and OnePlus skip (a) entirely - their entries
 /// lead with the manual walkthrough. When an entry declares per-step
 /// destinations, its walkthrough steps are tappable through the same
 /// targeted opener as the buttons; a step with no destination shows its

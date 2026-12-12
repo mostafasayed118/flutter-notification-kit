@@ -3,7 +3,7 @@ import 'dart:async';
 /// Proposed foreground poll interval (J-P1-20 agreed position).
 ///
 /// These four values are proposed defaults pending senior approval of the
-/// exact interval. They live here, in the example app — not in the kit —
+/// exact interval. They live here, in the example app - not in the kit -
 /// so a value change never touches the trigger logic or the kit API.
 const Duration kInboxPollInterval = Duration(seconds: 60);
 
@@ -27,7 +27,7 @@ typedef InboxPull = Future<bool> Function();
 /// [currentInterval]. After the configured consecutive-failure threshold
 /// the interval backs off to the configured backoff interval (capped at
 /// the configured ceiling); any success resets the interval to the
-/// configured poll interval. [handleBackground] cancels the timer entirely — no
+/// configured poll interval. [handleBackground] cancels the timer entirely - no
 /// polling in background. Repeated foreground entries cancel the pending
 /// timer first, so timers never stack up. The pull itself only refreshes
 /// the inbox through the existing load path; it never fires OEM

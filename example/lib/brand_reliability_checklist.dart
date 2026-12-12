@@ -2,7 +2,7 @@ import 'package:flutter_notification_kit/flutter_notification_kit.dart';
 
 /// One brand entry in the reliability checklist.
 ///
-/// Body steps are Arabic only — English technical terms live exclusively in
+/// Body steps are Arabic only - English technical terms live exclusively in
 /// [termsEn] (rendered as a separate chips row, never inline in Arabic
 /// sentences). Manual paths come from the Phase 1 catalog
 /// (`docs/internal/oem-notification-scenarios-2026-12-10.md`).

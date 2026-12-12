@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0 - 2026-12-12
+
+### Added
+
+- Configurable cache retention on `NotificationKitConfig`: `cacheMaxAge` (default 30 days) and `cacheMaxItems` (default 100), validated (items at least 1, age not negative) and included in equality.
+- The OEM notification coverage work (device capability and health-check helpers, rolling-window scheduling, and the D1/D5 reliability fixes listed under 0.2.0 below) rebased onto 0.2.0, preserving the scheduling opt-out (`schedulingEnabled`, nullable `timeZoneName`) and the platform-exception translation in `show`/`cancel`.
+
+### Changed
+
+- Example permission surfaces follow the D4-DETECT decision (2026-12-12): passive status copy is neutral, permission is requested only from an explicit enable tap, and only that request result can route to Settings.
+
 ## 0.2.0
 
 ### Added

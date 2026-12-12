@@ -1,4 +1,4 @@
-# OEM Notification Scenarios — flutter-notification-kit
+# OEM Notification Scenarios - flutter-notification-kit
 
 Date researched: 2026-12-10. Sources: dontkillmyapp.com (per-brand OEM
 behavior pages), Android Developers, Samsung Developer documentation, and
@@ -9,12 +9,12 @@ down here.
 
 Evidence levels are part of each fact and must never be upgraded:
 
-- **verified live** — observed on a real device in this project.
-- **official** — stated by the platform/OEM vendor documentation named.
-- **community** — reported by the dontkillmyapp.com community/practitioner
+- **verified live** - observed on a real device in this project.
+- **official** - stated by the platform/OEM vendor documentation named.
+- **community** - reported by the dontkillmyapp.com community/practitioner
   sources; not vendor-official. Guard every launch with `resolveActivity()`.
-- **reported** — reported figure, not an official guarantee.
-- **unverified / single-source** — do not ship on this evidence alone.
+- **reported** - reported figure, not an official guarantee.
+- **unverified / single-source** - do not ship on this evidence alone.
 
 Firebase Test Lab does not cover OEM behavior, so it is not evidence for
 this catalog; only real-device results count. (Device-matrix evidence on
@@ -39,7 +39,7 @@ Infinix X6882 at the bottom is the only verified-live row here.)
 Evidence-level confirmation (Session A review, 2026-12-10): the Samsung
 deeplink above is the **only** official-evidence OEM path in this catalog.
 Every other OEM component (Xiaomi, Huawei, Oppo, Vivo, Realme, Honor) is
-**community** evidence and must be labeled and treated as such — community
+**community** evidence and must be labeled and treated as such - community
 components are not verified. The unverified rows (Transsion single-Gist
 component, Honor alternate system-manager package) are not shipped in
 code; Session B must not treat any community component as verified.
@@ -51,9 +51,9 @@ code; Session B must not treat any community component as verified.
 | iOS (rolling window) | 60 | Self-imposed safety margin under the hard 64 per-app cap (legacy Apple doc + plugin README; modern `UNUserNotificationCenter` docs do not restate the number). |
 | Android default | 200 | Conservative default chosen for this kit (see Play policy / architecture sections). |
 | Samsung Android | 400 | Documented exception: margin under the reported 500 concurrent alarms per app/UID figure. The 500 figure is **reported** (developer issue trackers: Tasks, Flet, Notifee), **not** a Samsung-official guarantee, so 400 is a margin under a reported figure, not a platform limit. Do not confuse with the Samsung Clock app UI limit of 100 alarms. |
-| Enforcement | — | `NotificationSchedulePolicy` still enforces the hard platform limits (iOS 64) for direct `schedule()` calls; the rolling scheduler applies the lower kit ceilings above within them. |
+| Enforcement | - | `NotificationSchedulePolicy` still enforces the hard platform limits (iOS 64) for direct `schedule()` calls; the rolling scheduler applies the lower kit ceilings above within them. |
 
-## Xiaomi MIUI / HyperOS — severity: worst
+## Xiaomi MIUI / HyperOS - severity: worst
 
 - **What blocks/delays:** Autostart OFF by default. Battery saver freezes
   the app unless set to No restrictions. Security Cleaner force-stops
@@ -61,7 +61,7 @@ code; Session B must not treat any community component as verified.
   re-enable themselves after major updates.
 - **Settings paths:** Settings > Apps > Manage apps > [app] > Autostart ON;
   same app page > Battery saver > No restrictions.
-- **Intent/component (community, NOT official — guard with
+- **Intent/component (community, NOT official - guard with
   `resolveActivity()`):** `com.miui.securitycenter` /
   `com.miui.permcenter.autostart.AutoStartManagementActivity`.
 - **Tips:** Lock the app in Recents (drag card down).
@@ -70,7 +70,7 @@ code; Session B must not treat any community component as verified.
 - **Sources:** https://dontkillmyapp.com/xiaomi (2026-12-10, community);
   https://dontkillmyapp.com/ (2026-12-10).
 
-## Huawei EMUI / HarmonyOS — severity: worst
+## Huawei EMUI / HarmonyOS - severity: worst
 
 - **What blocks/delays:** Protected Apps / App Launch with "Manage
   automatically". PowerGenie kills everything not on the Huawei
@@ -88,7 +88,7 @@ code; Session B must not treat any community component as verified.
   non-whitelisted apps cannot be promised.
 - **Sources:** https://dontkillmyapp.com/huawei (2026-12-10, community).
 
-## Samsung One UI — severity: worst
+## Samsung One UI - severity: worst
 
 - **What blocks/delays:** Sleeping apps (unused ~3 days: Job/Alarm/
   Foreground Service restricted); Deep sleeping apps (unused ~16 days:
@@ -97,7 +97,7 @@ code; Session B must not treat any community component as verified.
   battery AND Never sleeping apps.
 - **Settings paths:** Settings > Battery > Background usage limits;
   Settings > Apps > [app] > Battery > Unrestricted.
-- **Intent/component (OFFICIAL — the only OEM with an official deeplink,
+- **Intent/component (OFFICIAL - the only OEM with an official deeplink,
   Samsung Developer docs):** action
   `com.samsung.android.sm.ACTION_OPEN_CHECKABLE_LISTACTIVITY`, package
   `com.samsung.android.lool`, extra `activity_type` (`0` = sleeping,
@@ -111,7 +111,7 @@ code; Session B must not treat any community component as verified.
   researched 2026-12-10) https://developer.samsung.com/ ;
   https://dontkillmyapp.com/samsung (2026-12-10, community).
 
-## Oppo ColorOS — severity: high
+## Oppo ColorOS - severity: high
 
 - **What blocks/delays:** Auto-start disabled by default; background
   services killed within ~2 minutes of screen-off; restrictions can
@@ -123,7 +123,7 @@ code; Session B must not treat any community component as verified.
 - **Limits:** Re-check after ColorOS major updates.
 - **Sources:** https://dontkillmyapp.com/oppo (2026-12-10, community).
 
-## Vivo Funtouch OS — severity: medium
+## Vivo Funtouch OS - severity: medium
 
 - **What blocks/delays:** Autostart is a special permission; a High
   background power consumption gate blocks background work when off.
@@ -133,13 +133,13 @@ code; Session B must not treat any community component as verified.
   `com.vivo.permissionmanager.activity.BgStartUpManagerActivity`.
 - **Sources:** https://dontkillmyapp.com/vivo (2026-12-10, community).
 
-## OnePlus OxygenOS — severity: worst
+## OnePlus OxygenOS - severity: worst
 
 - **What blocks/delays:** Deep optimisation / Adaptive Battery is the
   main killer; Sleep standby optimisation disables network overnight;
   the battery optimisation setting is reported to revert randomly.
 - **Settings paths:** Settings > Battery > Battery optimization >
-  Advanced optimization — turn OFF Deep optimization and Sleep standby
+  Advanced optimization - turn OFF Deep optimization and Sleep standby
   optimization; per-app Battery usage > Allow background activity ON,
   Allow auto launch ON.
 - **Intent/component:** **None reliable found.** Fall back to battery
@@ -149,7 +149,7 @@ code; Session B must not treat any community component as verified.
 - **Sources:** https://dontkillmyapp.com/oneplus (2026-12-10, community);
   component absence = no reliable component found at research time.
 
-## Realme Realme UI — severity: medium
+## Realme Realme UI - severity: medium
 
 - **What blocks/delays:** Shares the ColorOS base. App quick freeze
   blocks notifications and background running; Power saving / Super
@@ -163,7 +163,7 @@ code; Session B must not treat any community component as verified.
   `com.coloros.safecenter.permission.startup.StartupAppListActivity`).
 - **Sources:** https://dontkillmyapp.com/realme (2026-12-10, community).
 
-## Honor MagicOS — no DKMA page
+## Honor MagicOS - no DKMA page
 
 - **What blocks/delays:** Inherits the Huawei App Launch system.
 - **Settings paths:** Settings > Apps > App launch > [app]: turn OFF
@@ -173,13 +173,13 @@ code; Session B must not treat any community component as verified.
   (`com.huawei.systemmanager` /
   `com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity`).
   Honor devices with Google services may use a different system-manager
-  package — **unverified**; do not ship that variant.
+  package - **unverified**; do not ship that variant.
 - **Sources:** no dontkillmyapp.com page (404 at research time,
   2026-12-10); Huawei App Launch inheritance per
   https://dontkillmyapp.com/huawei (2026-12-10, community) plus the
   researched Honor paths above.
 
-## Infinix XOS / TECNO HiOS (Transsion) — severity: highest for Egypt rollout
+## Infinix XOS / TECNO HiOS (Transsion) - severity: highest for Egypt rollout
 
 - **What blocks/delays:** Phone Master (sometimes XManager) Auto-start
   management; Battery Lab / Power Marathon; Screen off push block /
@@ -191,7 +191,7 @@ code; Session B must not treat any community component as verified.
   Allow background activity ON, Stop app when idle OFF.
 - **Intent/component:** **No public component verified.** A single-author
   Gist reports `com.transsion.phonemaster` /
-  `com.cyin.himgr.autostart.AutoStartActivity` — **single-source,
+  `com.cyin.himgr.autostart.AutoStartActivity` - **single-source,
   unverified; do NOT ship on that evidence alone.** The manual walkthrough
   IS the primary path; Transsion component attempts are skipped entirely.
 - **Verified-live evidence (this project, device matrix 2026-12-09):** on
@@ -200,14 +200,14 @@ code; Session B must not treat any community component as verified.
   PASS, badge PASS, sound PASS on retest; **reboot reschedule FAIL** (boot
   receiver declared, scheduled prefs survived reboot, phone unlocked
   before due time, yet no alarm re-registered by due+23 s; OEM autostart
-  suspected, NOT proven — see the separate reboot follow-up ticket).
+  suspected, NOT proven - see the separate reboot follow-up ticket).
 - **Sources:** https://dontkillmyapp.com/tecno (2026-12-10, community);
-  single-author Gist component report (2026-12-10, unverified — not
+  single-author Gist component report (2026-12-10, unverified - not
   shipped); device matrix report
   `docs/internal/notification-kit-device-matrix-report-2026-12-09.md`
   (verified live, this project).
 
-## Stock Android / Pixel / Nokia Android One — severity: none
+## Stock Android / Pixel / Nokia Android One - severity: none
 
 - **What blocks/delays:** Doze defers `setExact`/`setWindow`;
   `setExactAndAllowWhileIdle` and `setAlarmClock` fire in Doze. App
@@ -219,7 +219,7 @@ code; Session B must not treat any community component as verified.
   alarm/calendar apps. Alarms are cleared on reboot; reschedule on boot.
 - **Standard intents (official, safe):**
   `ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS` (no permission),
-  `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` (restricted — see Play
+  `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` (restricted - see Play
   policy; do not ship), `ACTION_APPLICATION_DETAILS_SETTINGS`,
   `ACTION_REQUEST_SCHEDULE_EXACT_ALARM`.
 - **Queryable (official):** `PowerManager.isIgnoringBatteryOptimizations()`,
@@ -234,23 +234,23 @@ code; Session B must not treat any community component as verified.
   https://developer.android.com/develop/ui/views/notifications/notification-permission
   (2026-12-10, official).
 
-## iOS — no OEM problem
+## iOS - no OEM problem
 
 - **Limits:** Hard 64 pending notifications cap, silently discarded
   (legacy Apple documentation + plugin README; modern
   `UNUserNotificationCenter` docs do not restate the number). Kit rolling
   ceiling is 60 (margin, not a platform limit).
 - **Authorisation:** can be denied/provisional; the app cannot re-prompt
-  after denial — deep-link to Settings. Provisional authorisation
+  after denial - deep-link to Settings. Provisional authorisation
   delivers quietly to Notification Center.
 - **Entitlements:** Time Sensitive (iOS 15+, needs capability, user can
   turn off per app and per Focus). Critical Alerts need a special Apple
   entitlement; do not plan on it.
 - **Badge:** per-notification `content.badge`; iOS does not
-  auto-increment or auto-clear — the app must set the count and clear it
+  auto-increment or auto-clear - the app must set the count and clear it
   (set to 0) when the user opens the app or reads items.
 - **Sources:** `flutter_local_notifications` plugin README (2026-12-10);
-  Apple `UNUserNotificationCenter` documentation (2026-12-10, official —
+  Apple `UNUserNotificationCenter` documentation (2026-12-10, official -
   does not restate the 64 cap).
 
 ## Play policy

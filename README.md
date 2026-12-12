@@ -483,8 +483,8 @@ With scheduling disabled, initialization does not load the time zone database
 or resolve a location, `timeZoneName` is not validated, and `schedule()` throws
 a `StateError` ("Scheduling is disabled (schedulingEnabled is false).").
 `canScheduleExactNotifications()` and `requestExactAlarmsPermission()` return
-`false` — that false means scheduling is turned off, not that the user denied
-permission — and `pendingNotificationIds()` returns an empty list. Showing
+`false` - that false means scheduling is turned off, not that the user denied
+permission - and `pendingNotificationIds()` returns an empty list. Showing
 notifications, the cached inbox, badges, and `cancelAll()` work as before.
 
 Because the app never schedules, its `AndroidManifest.xml` does not need the

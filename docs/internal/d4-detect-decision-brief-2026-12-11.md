@@ -1,4 +1,4 @@
-# D4-DETECT decision brief — the permanently-denied detection gap
+# D4-DETECT decision brief - the permanently-denied detection gap
 
 Date: 2026-12-11. Status: **open, blocked on decision owner.**
 Scope: decision document for the senior/kit owner. This brief contains
@@ -16,7 +16,7 @@ permanent denial. The full D4/D4-DETECT record is in
 `docs/internal/oem-notification-coverage-report-2026-12-10.md`
 (D1/D4/D5 section, follow-up defect D4-DETECT entry).
 
-## 1. The gap — established from locked source and upstream docs; not device-verified
+## 1. The gap - established from locked source and upstream docs; not device-verified
 
 > Limitation (stated plainly): the gap below is established from
 > locked plugin source and upstream documentation only. It is **not
@@ -45,7 +45,7 @@ For `POST_NOTIFICATIONS` specifically, the same file's
 `checkNotificationPermissionStatus()` (lines 700–718) does: below
 Android 13, `areNotificationsEnabled()` → granted/denied; on Android
 13+, `checkSelfPermission(POST_NOTIFICATIONS)` → granted (and clears
-the plugin's denied-before flag, line 713), otherwise **denied** —
+the plugin's denied-before flag, line 713), otherwise **denied** -
 with the inline comment at line 716: "See checkPermissionStatus: a
 status check cannot detect 'permanently denied'."
 
@@ -60,7 +60,7 @@ reset to 'Ask every time' in the app settings, so `status` reports
 
 Why the request path *can* resolve it: `PermissionUtils.toPermissionStatus`
 (`PermissionUtils.java`, lines 766–807) resolves a denied request
-result from three signals captured around the request — the
+result from three signals captured around the request - the
 `shouldShowRequestPermissionRationale` value before and after the
 request, plus a denied-before flag the plugin itself persists in
 SharedPreferences (`wasPermissionDeniedBefore`/`setPermissionDenied`/
@@ -70,9 +70,9 @@ signals, which is exactly why it cannot.
 
 Upstream history confirms this is deliberate, not an oversight:
 `permission_handler_android` CHANGELOG 14.1.0 (lines 20–23) is a
-documented **behavior change** — "`Permission.status` no longer
+documented **behavior change** - "`Permission.status` no longer
 resolves to `permanentlyDenied` … Only the result of
-`Permission.request()` can be `permanentlyDenied`" — fixing the false
+`Permission.request()` can be `permanentlyDenied`" - fixing the false
 positive after an "Ask every time" reset (upstream issue #1206).
 The upstream fix guide the locked `permission_handler` 13.1.1
 changelog points to (`ANDROID_PERMANENTLY_DENIED_FIX_GUIDE.md`,
@@ -90,7 +90,7 @@ Android platform documentation read this session
 `ActivityCompat` reference) confirms the rationale API exists and
 what it is for; the precise per-scenario `false`/`true` table is
 documented in the plugin source above (`PermissionUtils.java` lines
-713–731: scenarios 1, 4, 5, 7 and 8 all produce `false` — "no public
+713–731: scenarios 1, 4, 5, 7 and 8 all produce `false` - "no public
 API exposes the difference between them"). No device check was run
 for this brief; device behavior claims are limited to what these
 sources state.
@@ -118,16 +118,16 @@ reachable only from `request()`.
 Example consumers:
 
 - **Home card (request path):**
-  `example/lib/pages/notification_demo_page.dart` — `_requestPermission()`
+  `example/lib/pages/notification_demo_page.dart` - `_requestPermission()`
   (lines 111–118) calls `service.requestPermission()` (explicit user
   action, button at line 401); the headline selects
   `kDeniedPermissionCopy` vs `kPermanentlyDeniedPermissionCopy` by
   state (lines 364–366). Its `_refreshPermission()` (lines 99–105)
   uses the status path, so even the home card falls back to plain
-  `denied` on a passive refresh — the accurate blocked copy appears
+  `denied` on a passive refresh - the accurate blocked copy appears
   after a request.
 - **Inbox banner (status path):**
-  `example/lib/pages/inbox_page.dart` — `_refreshPermissionStatus()`
+  `example/lib/pages/inbox_page.dart` - `_refreshPermissionStatus()`
   (lines 48–58) calls only `service.permissionStatus()`; the banner
   renders when status ≠ granted (lines 104–106) and selects the same
   shared copy constants (lines 180–181). The inbox never calls
@@ -146,30 +146,30 @@ Sizes below are estimates for the decision, not measurements.
 
 How it works: when `requestPermission()` resolves
 `permanentlyDenied`, the kit records that verdict (one boolean) in
-its existing Hive layer — the same optional-box pattern D5 already
+its existing Hive layer - the same optional-box pattern D5 already
 uses for the exact-alarm fallback record
 (`lib/src/core/device_capability.dart` `capabilityBox`; example opens
 the box and passes it in `example/lib/main.dart`). The status path
 consults the record **only when the live status is `denied`** (it
 never overrides a live `granted`), and clears the record whenever the
-live status is granted — mirroring the plugin's own
+live status is granted - mirroring the plugin's own
 cleared-on-grant handling (`PermissionManager.java` line 713).
 Staleness: if the user re-enables notifications in Settings, live
-status becomes `granted` and the record clears — correct. If the
+status becomes `granted` and the record clears - correct. If the
 user resets the permission to "Ask every time" in Settings, live
 status stays `denied`, the stale record still claims
 `permanentlyDenied`, and the banner would wrongly say "blocked"
 until the next `request()` overwrites it. That stale window is
-precisely why upstream Rule 4 says never persist the verdict —
+precisely why upstream Rule 4 says never persist the verdict -
 although that rule targets gating future requests; a display-only
 use cannot trap a user in Settings, it can only show the wrong copy
 during the window. Even display-only, it still cannot distinguish
 never-asked from permanently-denied for any user who never triggered
-a request — it only changes what is shown for users whose last
+a request - it only changes what is shown for users whose last
 request resolved `permanentlyDenied`; the fallback therefore does
 not close the gap either.
 
-- Code change: small — record/consult/clear logic in
+- Code change: small - record/consult/clear logic in
   `local_notification_service.dart` plus an optional box parameter
   mirroring D5 (~tens of lines), example wiring reuses the existing
   box. Shared kit code ⇒ both suites run.
@@ -193,7 +193,7 @@ channel lines 98–106, Android impl `PermissionManager.java` lines
 denied once → `true`; permanently denied → `false`
 (`PermissionUtils.java` scenario table lines 713–731; guide Rule 5).
 `false` therefore cannot distinguish "never asked" from
-"permanently denied" — the exact distinction the status path would
+"permanently denied" - the exact distinction the status path would
 need. **Not viable standalone.** Combining it with a self-kept
 asked-before flag degenerates into option (a) with an extra moving
 part and no benefit.
@@ -201,9 +201,9 @@ part and no benefit.
 ### (c) Change the kit's permission-status semantics
 
 Examples: `permissionStatus()` internally calls `request()` (turns a
-read into a possible dialog — unacceptable side effect for a status
+read into a possible dialog - unacceptable side effect for a status
 check), or the kit enum/inbox logic reinterprets `denied`
-(e.g. treated as permanently denied after any recorded denial —
+(e.g. treated as permanently denied after any recorded denial -
 which is option (a) wearing a breaking-change costume). Any variant
 changes the public meaning of `permissionStatus()` for every
 consumer, contradicts the documented plugin contract, and would
@@ -215,7 +215,7 @@ without redefining the API.
 
 Checked against pub.dev on 2026-12-11 (this session, via the pub.dev
 API): the latest published `permission_handler_android` is **14.2.1**
-and the latest `permission_handler` is **13.1.1** — exactly the locked
+and the latest `permission_handler` is **13.1.1** - exactly the locked
 versions.
 There is no newer version to upgrade to, and 14.1.0 deliberately
 removed status-side `permanentlyDenied` (changelog above). No
@@ -228,7 +228,7 @@ only resolver is the request result itself (`toPermissionStatus`).
 
 Zero code change. The inbox shows the plain denied copy while the
 home card (after an explicit request) shows the blocked copy, and
-the inbox cannot know which is right — stated plainly in the OEM
+the inbox cannot know which is right - stated plainly in the OEM
 report's D4-DETECT entry. User-visible consequence: a permanently
 denied user opening the inbox reads "Notifications are off.
 Reminders will not arrive until they are turned on." (plain denied
@@ -238,8 +238,8 @@ do next (both copies point at turning notifications on), and it
 never falsely claims "blocked" for a user who can still be asked.
 
 Variant folded into (e): a documentation-plus-neutral-wording
-variant — the inbox banner saying e.g. "Notifications may be off or
-restricted — check Settings" without claiming an exact status —
+variant - the inbox banner saying e.g. "Notifications may be off or
+restricted - check Settings" without claiming an exact status -
 needs no detection and changes only copy, so it is treated as part
 of (e) rather than a separate option.
 
@@ -250,10 +250,10 @@ granted, otherwise call `request()` at the moment the feature needs
 the permission, and branch on that result. The home card already
 works this way. Applying it to the inbox banner's refresh would mean
 opening the inbox can pop the system permission dialog for
-never-asked or denied-once users — the dialog firing from a passive
+never-asked or denied-once users - the dialog firing from a passive
 surface the user opened just to read pulled notifications. For a
 permanently denied user the request resolves immediately with no
-dialog (guide §1), so detection would be exact — at the cost of
+dialog (guide §1), so detection would be exact - at the cost of
 surprise dialogs for everyone else. **Rejected for the inbox;
 already the correct pattern for explicit actions** (and the pattern
 any future feature-gated ask should follow).
@@ -268,24 +268,24 @@ options above:
   API cannot express the distinction (verified scenario table), and
   no newer plugin version exists (verified on pub.dev today).
 - (c) breaks the kit's public contract to solve a copy-precision
-  problem — disproportionate.
+  problem - disproportionate.
 - (f) is the vendor's pattern for feature asks but is wrong for a
   passive banner: it trades a copy imprecision for surprise system
   dialogs.
 - (a) is the only option that makes the inbox copy exact, and it is
-  genuinely viable **display-only** — but it directly contradicts
+  genuinely viable **display-only** - but it directly contradicts
   upstream Rule 4 ("never persist a `permanentlyDenied` verdict"),
   and its stale window inverts the harm: after an "Ask every time"
   reset the banner would claim "blocked" precisely when the OS is
   ready to ask again. Accepting (e) keeps every surface honest:
   passive surfaces say "denied" (true, if underspecified), and the
   exact blocked verdict appears where the user acted (home card
-  request) — which is the upstream guide's model.
+  request) - which is the upstream guide's model.
 
 Tradeoffs accepted with (e): the D4 symptom (plain denied copy in
 the inbox for a permanently denied user) remains visible; D4 stays
 "copy unified, detection gap open" and D4 device verification stays
-blocked on D4-DETECT. System impact: none — no code, no storage, no
+blocked on D4-DETECT. System impact: none - no code, no storage, no
 behavior change; the decision closes the *decision* (accept and
 document), not the detection gap. If the owner nevertheless
 prioritizes inbox copy exactness over upstream guidance, option (a)
@@ -301,7 +301,7 @@ must never be used to gate `request()` calls.
 
 ## Sources (all read this session unless noted)
 
-- `pubspec.lock` lines 451–466 — locked `permission_handler` 13.1.1,
+- `pubspec.lock` lines 451–466 - locked `permission_handler` 13.1.1,
   `permission_handler_android` 14.2.1 (platform interface 4.5.0 at
   lines 483–490).
 - `permission_handler_android` 14.2.1, `PermissionManager.java`:

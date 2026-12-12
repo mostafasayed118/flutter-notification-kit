@@ -1,4 +1,4 @@
-# Reboot investigation report — scheduled notification does not fire after reboot (Infinix X6882)
+# Reboot investigation report - scheduled notification does not fire after reboot (Infinix X6882)
 
 Date: 2026-12-11. Scope: report-only investigation of device-matrix
 Row 3 FAIL ("reboot reschedule does not fire on Infinix X6882",
@@ -16,7 +16,7 @@ STEP 0 at `9f1edfa…`; code unchanged since `1ac85492…`).
 Device: physical Infinix X6882, serial `13372704AR007777`, Android 14
 (SDK 34), as reported by `adb shell getprop ro.product.model` /
 `ro.build.version.release`. No emulator was used. Only
-`adb shell input keyevent 224` (wake) was used — keyevent 26 was never
+`adb shell input keyevent 224` (wake) was used - keyevent 26 was never
 sent. No system permission dialog was tapped by automation.
 
 ## Verdict
@@ -24,8 +24,8 @@ sent. No system permission dialog was tapped by automation.
 **Row 3 FAIL reproduced under controlled conditions (valid run below):
 the scheduled notification was verified registered in AlarmManager
 before reboot, the device was rebooted before the due time, and after
-boot — including after unlock, when bare `BOOT_COMPLETED` broadcasts
-were delivered to other apps — this app's boot receiver never ran, no
+boot - including after unlock, when bare `BOOT_COMPLETED` broadcasts
+were delivered to other apps - this app's boot receiver never ran, no
 alarm was restored, and the notification was never posted.**
 
 The failure is narrowed to the broadcast-delivery layer on this
@@ -34,7 +34,7 @@ and from the on-device package dump (Section 3), so no kit code bug
 was identified. Whether Transsion XOS suppresses cold-start broadcast
 delivery for apps without its autostart allowance (hypothesis,
 Section 5) versus some other OEM delivery restriction cannot be
-finally separated without a second, non-Infinix device — none was
+finally separated without a second, non-Infinix device - none was
 connected (`adb devices` shows only `13372704AR007777`). This phase
 therefore stops at "no kit bug found; delivery-layer failure on this
 OEM build, single-device limitation" and does not fix anything, per
@@ -50,7 +50,7 @@ in the captures taken (`adb shell date` vs host `Get-Date`).
 | 04:20:34.905 | Tap "Schedule Account activated in 10 seconds" (`notification_demo_page.dart` schedules +10s, `:181`) |
 | 04:20:36.545 | `dumpsys alarm` complete: our alarm pending (below) |
 | immediately after | `adb reboot` issued (same shell invocation) |
-| 04:20:45.000 | Alarm due time (`origWhen`) — device offline/booting |
+| 04:20:45.000 | Alarm due time (`origWhen`) - device offline/booting |
 | 04:21:24.559 | `sys.boot_completed=1` (polls=9 after `adb wait-for-device`) |
 | 04:21:28.478 | Locked-state captures: alarm/notification/logcat |
 | ~04:21:5x | Wake (keyevent 224) + `wm dismiss-keyguard` + swipe up (no credentials exist on this device lockscreen; no permission dialog involved) |
@@ -64,7 +64,7 @@ read this session):
 > `type=RTC_WAKEUP origWhen=2026-12-11 04:20:45.000 window=0 exactAllowReason=permission …`
 > tag `*walarm*:com.mostafasayed.notification_kit_example/com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver`
 
-So the alarm was registered, exact (`window=0`), due 04:20:45 —
+So the alarm was registered, exact (`window=0`), due 04:20:45 -
 before reboot was issued. A "did not fire" result here cannot be
 explained by "was never scheduled".
 
@@ -72,13 +72,13 @@ Two further pending alarms for the package existed pre-reboot (the
 rolling scheduler's future entries): due 2026-12-12 03:32:43
 (`window=+1h0m0s0ms`, pre2 line 547) and 2026-12-13 03:32:43
 (pre2 line 638). Both were also gone post-boot (Section 2), i.e. the
-restore path did not run at all — not merely the overdue entry.
+restore path did not run at all - not merely the overdue entry.
 
-### Earlier run (redo 1) — inconclusive, superseded
+### Earlier run (redo 1) - inconclusive, superseded
 
 First attempt: tap 04:18:51.357, dump 04:18:52.575 showing the alarm
 pending due 04:19:01.000 (`pre-reboot-alarm.txt` line 241), reboot
-issued 04:19:05 — about 4s *after* the due time, so a pre-shutdown
+issued 04:19:05 - about 4s *after* the due time, so a pre-shutdown
 fire could not be excluded. It was discarded as inconclusive and
 re-run as redo 2 above, where reboot preceded the due time. Redo 1's
 post-boot captures likewise showed no restored alarm, but only redo 2
@@ -91,7 +91,7 @@ contains **zero** lines for the package; logcat contains no
 `ScheduledNotificationBootReceiver` and no process start for the app
 (only incidental mentions: storage/Hiber config lines). At this point
 the device had not yet been unlocked, and bare `BOOT_COMPLETED`
-(lines without `LOCKED_`) do not appear in the log at all yet — only
+(lines without `LOCKED_`) do not appear in the log at all yet - only
 `LOCKED_BOOT_COMPLETED` traffic (e.g. Transsion's own receivers
 starting at 04:21:24). A locked device explains non-delivery at this
 stage, so this capture alone proves nothing.
@@ -116,7 +116,7 @@ same window while this app was never started, the restore path
 (`FlutterLocalNotificationsPlugin.rescheduleNotifications`, plugin
 source Section 3) never executed on this device in this run.
 
-## 3. Kit/plugin wiring — verified correct from source
+## 3. Kit/plugin wiring - verified correct from source
 
 - Locked plugin: `flutter_local_notifications` 23.0.4, direct main
   (`pubspec.lock` lines 217–224).
@@ -141,7 +141,7 @@ source Section 3) never executed on this device in this run.
   boot receiver registered in the Receiver Resolver Table for
   `BOOT_COMPLETED` (lines 34–38); `RECEIVE_BOOT_COMPLETED: granted=true`
   (line 120); User 0 state `stopped=false notLaunched=false
-  hidden=false suspended=false` (line 124) — the stopped-state
+  hidden=false suspended=false` (line 124) - the stopped-state
   explanation is excluded; `POST_NOTIFICATIONS: granted=true`
   (line 139).
 
@@ -151,18 +151,18 @@ source Section 3) never executed on this device in this run.
   in both runs. `appops` `SCHEDULE_EXACT_ALARM`: `allow` pre-reboot
   and again post-reboot (uid + mode lines both `allow`); the package
   dump lists the `SCHEDULE_EXACT_ALARM` permission flag as
-  `granted=false` (line 122) while AppOps allows it — on Android 14
+  `granted=false` (line 122) while AppOps allows it - on Android 14
   the AppOp governs, and the pre-reboot exact registration above is
   the operative evidence. (An older removal-history entry
   `exact_alarm_permission_revoked` at 03:31 in the first dump belongs
   to the earlier D5 AppOp test, not to these runs.)
 - `dumpsys deviceidle whitelist` (post-reboot capture): the package
-  is **not** listed (grep empty) — normal for a non-exempt app;
+  is **not** listed (grep empty) - normal for a non-exempt app;
   whitelist exemption is not required for `BOOT_COMPLETED` delivery.
 - Home screen at investigation start read "Battery optimization
-  applies" (r01 capture) — consistent with non-whitelist status.
+  applies" (r01 capture) - consistent with non-whitelist status.
 - `appops RUN_IN_BACKGROUND` / `WAKE_LOCK`: "No operations. Default
-  mode: allow" — no explicit AppOp restriction recorded for the app.
+  mode: allow" - no explicit AppOp restriction recorded for the app.
 
 ## 5. Interpretation (bounded by the single device)
 
@@ -176,13 +176,13 @@ Not established: *why* the broadcast never started this app's
 process. The log contains Transsion's `Hiber` app-state machinery
 touching this package at boot (`pkgName: … add to third app list`,
 `uid:10452 enter DefaultState`, 04:21:23), consistent with XOS
-managing cold-start/background behavior for third-party apps — the
+managing cold-start/background behavior for third-party apps - the
 usual Transsion autostart gating is the obvious hypothesis, but it is
 a hypothesis: no setting was inspected or changed in this phase, and
 no second device was available to separate "OEM restriction" from a
 kit-side defect that only manifests here. What can be said from
 sources: there is no kit code path left to blame that the evidence
-points to — manifest, receiver, reschedule logic, permissions, and
+points to - manifest, receiver, reschedule logic, permissions, and
 AppOps are all in their expected states; the break is between the
 system broadcast and process start.
 
@@ -206,7 +206,7 @@ Under `C:\Users\ASUS\AppData\Local\Temp\opencode\reboot-inv-2026-12-11\`:
 ## Limitations
 
 - Single device (Infinix X6882); no non-Infinix comparison was
-  possible — `adb devices` listed only `13372704AR007777` throughout.
+  possible - `adb devices` listed only `13372704AR007777` throughout.
 - Redo 1 was inconclusive (due time before reboot issue) and is
   superseded by redo 2; both reboots used `adb reboot` (recorded
   command), keyevent 224 only for wake.

@@ -20,7 +20,7 @@ typedef DeviceInfoProvider = Future<DeviceCapabilityInfo> Function();
 ///
 /// The honest queryable signals are battery-optimization state
 /// (`isIgnoringBatteryOptimizations`), exact-alarm permission, and the
-/// notification permission status — there is no autostart-state API on
+/// notification permission status - there is no autostart-state API on
 /// any OEM. Deep-link attempts are returned (and kept on the service) as
 /// data, so the health-check UI is the authoritative record of OEM
 /// fallthroughs; logs are secondary.

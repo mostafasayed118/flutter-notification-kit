@@ -271,7 +271,7 @@ class NotificationRollingScheduler {
   ///
   /// [onExactAlarmFallbackUsed], when supplied, is invoked **only** when
   /// an exact alarm was denied/unavailable on this pass and an inexact
-  /// schedule was used instead — exactly once per [scheduleUpcoming] call
+  /// schedule was used instead - exactly once per [scheduleUpcoming] call
   /// that falls back, with `true`. It never fires on a normal exact
   /// schedule and never on a failed schedule. Wire it to
   /// `DeviceCapabilityService.recordExactAlarmFallbackUsed` so the health
