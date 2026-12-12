@@ -254,13 +254,29 @@ void main() {
   testWidgets('per-item settings buttons open their destinations', (
     WidgetTester tester,
   ) async {
-    final capabilities = FakeDeviceCapabilityService();
-    final service = FakeLocalNotificationService();
+    final capabilities = FakeDeviceCapabilityService(
+      permission: NotificationPermissionStatus.denied,
+    );
+    final service = FakeLocalNotificationService(
+      permission: NotificationPermissionStatus.denied,
+      requestResult: NotificationPermissionStatus.granted,
+    );
 
     await pumpHealth(tester, capabilities, notificationService: service);
 
-    await tapVisible(tester, const Key('health-open-permission'));
-    expect(service.openSettingsCalls, 1);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('health-permission')),
+        matching: find.text('Notifications not enabled'),
+      ),
+      findsOneWidget,
+    );
+    expect(service.requestCalls, 0);
+    expect(service.openSettingsCalls, 0);
+
+    await tapVisible(tester, const Key('health-enable-permission'));
+    expect(service.requestCalls, 1);
+    expect(service.openSettingsCalls, 0);
 
     await tapVisible(tester, const Key('health-open-exact'));
     expect(service.exactRequestCalls, 1);
@@ -278,12 +294,54 @@ void main() {
     );
   });
 
+  testWidgets('passive permanent denial is neutral until request returns it', (
+    WidgetTester tester,
+  ) async {
+    final capabilities = FakeDeviceCapabilityService(
+      permission: NotificationPermissionStatus.permanentlyDenied,
+    );
+    final service = FakeLocalNotificationService(
+      permission: NotificationPermissionStatus.permanentlyDenied,
+      requestResult: NotificationPermissionStatus.permanentlyDenied,
+    );
+
+    await pumpHealth(tester, capabilities, notificationService: service);
+
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('health-permission')),
+        matching: find.text('Notifications not enabled'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Notifications blocked'), findsNothing);
+    expect(find.byKey(const Key('health-open-permission')), findsNothing);
+    expect(service.requestCalls, 0);
+    expect(service.openSettingsCalls, 0);
+
+    await tapVisible(tester, const Key('health-enable-permission'));
+
+    expect(service.requestCalls, 1);
+    expect(service.openSettingsCalls, 0);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('health-permission')),
+        matching: find.text('Notifications blocked'),
+      ),
+      findsOneWidget,
+    );
+
+    await tapVisible(tester, const Key('health-open-permission'));
+    expect(service.openSettingsCalls, 1);
+  });
+
   testWidgets('permission and exact buttons hidden without the service', (
     WidgetTester tester,
   ) async {
     await pumpHealth(tester, FakeDeviceCapabilityService());
 
     expect(find.byKey(const Key('health-open-permission')), findsNothing);
+    expect(find.byKey(const Key('health-enable-permission')), findsNothing);
     expect(find.byKey(const Key('health-open-exact')), findsNothing);
     expect(find.byKey(const Key('health-open-battery')), findsOneWidget);
     expect(find.byKey(const Key('health-open-autostart')), findsOneWidget);

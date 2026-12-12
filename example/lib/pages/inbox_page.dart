@@ -38,6 +38,12 @@ class InboxPage extends StatefulWidget {
 class _InboxPageState extends State<InboxPage> {
   NotificationPermissionStatus? _permissionStatus;
 
+  /// True only when an explicit `requestPermission()` tap in this page
+  /// returned permanently denied. Passive reads never set this, so the
+  /// banner stays neutral until the user actually asks (D4-DETECT).
+  bool _permissionBlockedAfterRequest = false;
+  bool _permissionBusy = false;
+
   @override
   void initState() {
     super.initState();
@@ -51,9 +57,42 @@ class _InboxPageState extends State<InboxPage> {
       if (!mounted) {
         return;
       }
-      setState(() => _permissionStatus = status);
+      setState(() {
+        _permissionStatus = status;
+        if (status == NotificationPermissionStatus.granted) {
+          _permissionBlockedAfterRequest = false;
+        }
+      });
     } catch (_) {
       // The banner is best-effort; the list still works without it.
+    }
+  }
+
+  Future<void> _enableNotifications() async {
+    if (_permissionBusy) {
+      return;
+    }
+    setState(() => _permissionBusy = true);
+    try {
+      final status = await widget.service.requestPermission();
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _permissionStatus = status;
+        _permissionBlockedAfterRequest =
+            status == NotificationPermissionStatus.permanentlyDenied;
+      });
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not enable notifications.')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _permissionBusy = false);
+      }
     }
   }
 
@@ -107,7 +146,7 @@ class _InboxPageState extends State<InboxPage> {
               const Padding(
                 padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
                 child: Text(
-                  'Badge and sound fire on sync, not per notification — '
+                  'Badge and sound fire on sync, not per notification - '
                   'opening the app once a day gives one badge and sound '
                   'burst, not an alert per notification.',
                   key: Key('inbox-sync-copy'),
@@ -160,7 +199,8 @@ class _InboxPageState extends State<InboxPage> {
   }
 
   Widget _buildPermissionBanner(NotificationPermissionStatus status) {
-    final permanentlyDenied =
+    final blocked =
+        _permissionBlockedAfterRequest &&
         status == NotificationPermissionStatus.permanentlyDenied;
     return Material(
       key: const Key('inbox-permission-banner'),
@@ -176,7 +216,7 @@ class _InboxPageState extends State<InboxPage> {
             const SizedBox(width: 12),
             Expanded(
               child: Text(
-                permanentlyDenied
+                blocked
                     ? kPermanentlyDeniedPermissionCopy
                     : kDeniedPermissionCopy,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
@@ -184,11 +224,18 @@ class _InboxPageState extends State<InboxPage> {
                 ),
               ),
             ),
-            TextButton(
-              key: const Key('inbox-open-settings'),
-              onPressed: _openNotificationSettings,
-              child: const Text('Open settings'),
-            ),
+            if (blocked)
+              TextButton(
+                key: const Key('inbox-open-settings'),
+                onPressed: _openNotificationSettings,
+                child: const Text('Open settings'),
+              )
+            else
+              TextButton(
+                key: const Key('inbox-enable-notifications'),
+                onPressed: _permissionBusy ? null : _enableNotifications,
+                child: const Text('Allow notifications'),
+              ),
           ],
         ),
       ),

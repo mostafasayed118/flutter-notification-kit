@@ -214,6 +214,7 @@ void main() {
     WidgetTester tester,
   ) async {
     service.permission = NotificationPermissionStatus.denied;
+    service.requestResult = NotificationPermissionStatus.granted;
     repository.notifications = <AppNotification>[buildItem('n1')];
 
     await pumpInbox(tester);
@@ -221,29 +222,49 @@ void main() {
 
     expect(find.byKey(const Key('inbox-permission-banner')), findsOneWidget);
     expect(find.textContaining('Notifications are off'), findsOneWidget);
+    // Passive display must not request permission or route to settings.
+    expect(service.requestCalls, 0);
+    expect(service.openSettingsCalls, 0);
+    expect(find.byKey(const Key('inbox-open-settings')), findsNothing);
 
-    await tester.tap(find.byKey(const Key('inbox-open-settings')));
+    await tester.tap(find.byKey(const Key('inbox-enable-notifications')));
     await tester.pumpAndSettle();
-    expect(service.openSettingsCalls, 1);
+    expect(service.requestCalls, 1);
+    expect(service.openSettingsCalls, 0);
+    expect(find.byKey(const Key('inbox-permission-banner')), findsNothing);
   });
 
-  testWidgets('shows a banner when notifications are permanently denied', (
-    WidgetTester tester,
-  ) async {
-    service.permission = NotificationPermissionStatus.permanentlyDenied;
-    repository.notifications = <AppNotification>[buildItem('n1')];
+  testWidgets(
+    'passive permanent denial shows neutral copy until request returns it',
+    (WidgetTester tester) async {
+      service.permission = NotificationPermissionStatus.permanentlyDenied;
+      service.requestResult = NotificationPermissionStatus.permanentlyDenied;
+      repository.notifications = <AppNotification>[buildItem('n1')];
 
-    await pumpInbox(tester);
-    await tester.pumpAndSettle();
+      await pumpInbox(tester);
+      await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('inbox-permission-banner')), findsOneWidget);
-    expect(find.textContaining('Notifications are blocked'), findsOneWidget);
-    expect(find.textContaining('cannot ask again'), findsOneWidget);
+      expect(find.byKey(const Key('inbox-permission-banner')), findsOneWidget);
+      expect(find.textContaining('Notifications are off'), findsOneWidget);
+      expect(find.textContaining('Notifications are blocked'), findsNothing);
+      expect(find.textContaining('cannot ask again'), findsNothing);
+      expect(service.requestCalls, 0);
+      expect(service.openSettingsCalls, 0);
+      expect(find.byKey(const Key('inbox-open-settings')), findsNothing);
 
-    await tester.tap(find.byKey(const Key('inbox-open-settings')));
-    await tester.pumpAndSettle();
-    expect(service.openSettingsCalls, 1);
-  });
+      await tester.tap(find.byKey(const Key('inbox-enable-notifications')));
+      await tester.pumpAndSettle();
+
+      expect(service.requestCalls, 1);
+      expect(service.openSettingsCalls, 0);
+      expect(find.textContaining('Notifications are blocked'), findsOneWidget);
+      expect(find.textContaining('cannot ask again'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('inbox-open-settings')));
+      await tester.pumpAndSettle();
+      expect(service.openSettingsCalls, 1);
+    },
+  );
 
   testWidgets('shows the offline line when the data came from the cache', (
     WidgetTester tester,

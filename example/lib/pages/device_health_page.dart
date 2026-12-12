@@ -14,8 +14,8 @@ import 'brand_reliability_checklist_page.dart';
 ///
 /// This screen is example code only. A real app owns the same pieces: a
 /// [DeviceCapabilityService] snapshot, the recorded deep-link attempts, the
-/// recorded exact-alarm fallback, and — when a rolling scheduler is wired
-/// in — the missed-reminder detector.
+/// recorded exact-alarm fallback, and - when a rolling scheduler is wired
+/// in - the missed-reminder detector.
 ///
 /// Honesty rules rendered here:
 /// - Battery state `null` means "could not be queried", never "off".
@@ -58,6 +58,11 @@ class _DeviceHealthPageState extends State<DeviceHealthPage> {
   String? _error;
   bool _loading = true;
   bool _busy = false;
+
+  /// True only when `requestPermission()` on this page returned
+  /// permanently denied. The passive snapshot never sets this, so the
+  /// tile stays neutral until the user actually asks (D4-DETECT).
+  bool _permissionBlockedAfterRequest = false;
   RollingWindowResult? _lastTopUp;
   List<ReminderDeliveryRecord> _missed = const <ReminderDeliveryRecord>[];
 
@@ -90,6 +95,10 @@ class _DeviceHealthPageState extends State<DeviceHealthPage> {
         _snapshot = snapshot;
         _missed = missed;
         _loading = false;
+        if (snapshot.notificationPermission ==
+            NotificationPermissionStatus.granted) {
+          _permissionBlockedAfterRequest = false;
+        }
       });
     } catch (error) {
       if (!mounted) {
@@ -124,6 +133,31 @@ class _DeviceHealthPageState extends State<DeviceHealthPage> {
       await widget.capabilities.openSettings(destination);
     } catch (error) {
       _showMessage('Could not open settings.');
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+      }
+    }
+    await _refresh();
+  }
+
+  Future<void> _enablePermission() async {
+    final service = widget.notificationService;
+    if (service == null) {
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final status = await service.requestPermission();
+      if (!mounted) {
+        return;
+      }
+      setState(
+        () => _permissionBlockedAfterRequest =
+            status == NotificationPermissionStatus.permanentlyDenied,
+      );
+    } catch (error) {
+      _showMessage('Could not enable notifications.');
     } finally {
       if (mounted) {
         setState(() => _busy = false);
@@ -248,7 +282,7 @@ class _DeviceHealthPageState extends State<DeviceHealthPage> {
   String _autostartLabel(DeviceHealthSnapshot snapshot) =>
       switch (snapshot.brand) {
         DeviceBrand.transsion || DeviceBrand.oneplus =>
-          'Autostart guidance (App info — manual steps in checklist)',
+          'Autostart guidance (App info - manual steps in checklist)',
         DeviceBrand.samsung => 'Never sleeping apps (Samsung)',
         _ => 'OEM autostart settings',
       };
@@ -256,9 +290,11 @@ class _DeviceHealthPageState extends State<DeviceHealthPage> {
   String _permissionLabel(NotificationPermissionStatus status) =>
       switch (status) {
         NotificationPermissionStatus.granted => 'Notifications allowed',
-        NotificationPermissionStatus.denied => 'Notifications denied',
+        NotificationPermissionStatus.denied => 'Notifications not enabled',
         NotificationPermissionStatus.permanentlyDenied =>
-          'Notifications blocked',
+          _permissionBlockedAfterRequest
+              ? 'Notifications blocked'
+              : 'Notifications not enabled',
       };
 
   @override
@@ -379,12 +415,24 @@ class _DeviceHealthPageState extends State<DeviceHealthPage> {
           Text('Settings', style: theme.textTheme.titleMedium),
           const SizedBox(height: 8),
           if (widget.notificationService != null) ...<Widget>[
-            FilledButton.tonal(
-              key: const Key('health-open-permission'),
-              onPressed: _busy ? null : _openPermissionSettings,
-              child: const Text('Notification settings'),
-            ),
-            const SizedBox(height: 8),
+            if (snapshot.notificationPermission !=
+                    NotificationPermissionStatus.granted &&
+                !_permissionBlockedAfterRequest) ...<Widget>[
+              FilledButton.tonal(
+                key: const Key('health-enable-permission'),
+                onPressed: _busy ? null : _enablePermission,
+                child: const Text('Allow notifications'),
+              ),
+              const SizedBox(height: 8),
+            ],
+            if (_permissionBlockedAfterRequest) ...<Widget>[
+              FilledButton.tonal(
+                key: const Key('health-open-permission'),
+                onPressed: _busy ? null : _openPermissionSettings,
+                child: const Text('Notification settings'),
+              ),
+              const SizedBox(height: 8),
+            ],
             FilledButton.tonal(
               key: const Key('health-open-exact'),
               onPressed: _busy ? null : _openExactSettings,

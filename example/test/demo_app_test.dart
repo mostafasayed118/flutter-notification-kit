@@ -400,8 +400,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('inbox-permission-banner')), findsOneWidget);
-    expect(find.textContaining('Notifications are blocked'), findsOneWidget);
-    expect(find.textContaining('cannot ask again'), findsOneWidget);
+    expect(find.textContaining('Notifications are off'), findsOneWidget);
+    expect(find.textContaining('Notifications are blocked'), findsNothing);
+    expect(service.requestCalls, 0);
+    expect(service.openSettingsCalls, 0);
 
     final callsBefore = repository.getNotificationsCalls;
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
@@ -410,8 +412,10 @@ void main() {
 
     expect(repository.getNotificationsCalls, greaterThan(callsBefore));
     expect(find.byKey(const Key('inbox-permission-banner')), findsOneWidget);
-    expect(find.textContaining('Notifications are blocked'), findsOneWidget);
-    expect(find.textContaining('cannot ask again'), findsOneWidget);
+    expect(find.textContaining('Notifications are off'), findsOneWidget);
+    expect(find.textContaining('Notifications are blocked'), findsNothing);
+    expect(service.requestCalls, 0);
+    expect(service.openSettingsCalls, 0);
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -475,42 +479,49 @@ void main() {
     await tester.pump(const Duration(minutes: 5));
   });
 
-  testWidgets('home card and inbox show the same permanently denied copy', (
-    WidgetTester tester,
-  ) async {
-    final service = FakeLocalNotificationService(
-      permission: NotificationPermissionStatus.permanentlyDenied,
-    );
+  testWidgets(
+    'home card and inbox show neutral copy for passive permanent denial',
+    (WidgetTester tester) async {
+      final service = FakeLocalNotificationService(
+        permission: NotificationPermissionStatus.permanentlyDenied,
+      );
 
-    await tester.pumpWidget(
-      NotificationKitDemoApp(
-        notificationService: service,
-        repository: repository,
-      ),
-    );
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        NotificationKitDemoApp(
+          notificationService: service,
+          repository: repository,
+        ),
+      );
+      await tester.pumpAndSettle();
 
-    expect(
-      find.text(
-        'Notifications are blocked. The app cannot ask again — '
-        'open Settings to turn them on.',
-      ),
-      findsOneWidget,
-    );
+      expect(
+        find.text(
+          'Notifications are off. Reminders will not arrive '
+          'until they are turned on.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Notifications are blocked'), findsNothing);
+      expect(service.requestCalls, 0);
+      expect(service.openSettingsCalls, 0);
 
-    await tester.tap(find.byKey(const Key('open-inbox')));
-    await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('open-inbox')));
+      await tester.pumpAndSettle();
 
-    expect(find.byType(InboxPage), findsOneWidget);
-    expect(
-      find.text(
-        'Notifications are blocked. The app cannot ask again — '
-        'open Settings to turn them on.',
-      ),
-      findsOneWidget,
-    );
-    expect(tester.takeException(), isNull);
-  });
+      expect(find.byType(InboxPage), findsOneWidget);
+      expect(
+        find.text(
+          'Notifications are off. Reminders will not arrive '
+          'until they are turned on.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Notifications are blocked'), findsNothing);
+      expect(service.requestCalls, 0);
+      expect(service.openSettingsCalls, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('home card and inbox show the same denied copy', (
     WidgetTester tester,

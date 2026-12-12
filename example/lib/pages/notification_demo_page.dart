@@ -48,6 +48,10 @@ class NotificationDemoPage extends StatefulWidget {
 
 class _NotificationDemoPageState extends State<NotificationDemoPage> {
   NotificationPermissionStatus? _permission;
+
+  /// True only when `requestPermission()` in this page returned
+  /// permanently denied. Passive reads never set this (D4-DETECT).
+  bool _permissionBlockedAfterRequest = false;
   bool _permissionBusy = false;
   int _unreadCount = 0;
   final Map<String, int> _showCounters = <String, int>{};
@@ -102,7 +106,12 @@ class _NotificationDemoPageState extends State<NotificationDemoPage> {
       if (!mounted) {
         return;
       }
-      setState(() => _permission = status);
+      setState(() {
+        _permission = status;
+        if (status == NotificationPermissionStatus.granted) {
+          _permissionBlockedAfterRequest = false;
+        }
+      });
     } catch (error) {
       _showMessage('Could not read the notification permission.');
     }
@@ -115,7 +124,11 @@ class _NotificationDemoPageState extends State<NotificationDemoPage> {
       if (!mounted) {
         return;
       }
-      setState(() => _permission = status);
+      setState(() {
+        _permission = status;
+        _permissionBlockedAfterRequest =
+            status == NotificationPermissionStatus.permanentlyDenied;
+      });
     } catch (error) {
       _showMessage('Could not request the notification permission.');
     } finally {
@@ -358,18 +371,22 @@ class _NotificationDemoPageState extends State<NotificationDemoPage> {
 
   Widget _buildPermissionCard(ThemeData theme) {
     final status = _permission;
+    final blocked =
+        _permissionBlockedAfterRequest &&
+        status == NotificationPermissionStatus.permanentlyDenied;
     final headline = switch (status) {
       null => 'Checking notification permission',
       NotificationPermissionStatus.granted => 'Notifications are allowed',
       NotificationPermissionStatus.denied => kDeniedPermissionCopy,
       NotificationPermissionStatus.permanentlyDenied =>
-        kPermanentlyDeniedPermissionCopy,
+        blocked ? kPermanentlyDeniedPermissionCopy : kDeniedPermissionCopy,
     };
     final icon = switch (status) {
       null => Icons.hourglass_empty,
       NotificationPermissionStatus.granted => Icons.check_circle_outline,
       NotificationPermissionStatus.denied => Icons.notifications_off_outlined,
-      NotificationPermissionStatus.permanentlyDenied => Icons.block,
+      NotificationPermissionStatus.permanentlyDenied =>
+        blocked ? Icons.block : Icons.notifications_off_outlined,
     };
 
     return Card(
@@ -393,8 +410,12 @@ class _NotificationDemoPageState extends State<NotificationDemoPage> {
               'reminders can reach this device.',
               style: theme.textTheme.bodyMedium,
             ),
-            if (status == null ||
-                status == NotificationPermissionStatus.denied) ...<Widget>[
+            if (!blocked &&
+                (status == null ||
+                    status == NotificationPermissionStatus.denied ||
+                    status ==
+                        NotificationPermissionStatus
+                            .permanentlyDenied)) ...<Widget>[
               const SizedBox(height: 12),
               FilledButton.icon(
                 key: const Key('request-permission'),
@@ -403,7 +424,7 @@ class _NotificationDemoPageState extends State<NotificationDemoPage> {
                 label: const Text('Allow notifications'),
               ),
             ],
-            if (status == NotificationPermissionStatus.permanentlyDenied) ...[
+            if (blocked) ...[
               const SizedBox(height: 12),
               FilledButton.icon(
                 key: const Key('open-settings'),

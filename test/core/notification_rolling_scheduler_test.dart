@@ -256,27 +256,24 @@ void main() {
       );
     });
 
-    test(
-      'does not invoke the fallback callback on a non-fallback successful schedule',
-      () async {
-        final reported = <bool>[];
-        final scheduler = _scheduler(
-          FakeLocalNotificationService(),
-          onExactAlarmFallbackUsed: reported.add,
-        );
+    test('does not invoke the fallback callback on a non-fallback successful schedule', () async {
+      final reported = <bool>[];
+      final scheduler = _scheduler(
+        FakeLocalNotificationService(),
+        onExactAlarmFallbackUsed: reported.add,
+      );
 
-        final result = await scheduler.scheduleUpcoming(
-          <ScheduledAppNotification>[
-            _reminder('cb-exact', _now.add(const Duration(days: 1))),
-          ],
-          isIOS: false,
-        );
+      final result = await scheduler.scheduleUpcoming(
+        <ScheduledAppNotification>[
+          _reminder('cb-exact', _now.add(const Duration(days: 1))),
+        ],
+        isIOS: false,
+      );
 
-        expect(result.exactAlarmFallbackUsed, isFalse);
-        expect(result.scheduled, hasLength(1));
-        expect(reported, isEmpty);
-      },
-    );
+      expect(result.exactAlarmFallbackUsed, isFalse);
+      expect(result.scheduled, hasLength(1));
+      expect(reported, isEmpty);
+    });
 
     test(
       'invokes the fallback callback exactly once when the fallback is used',
@@ -287,11 +284,13 @@ void main() {
           onExactAlarmFallbackUsed: reported.add,
         );
 
-        final result = await scheduler
-            .scheduleUpcoming(<ScheduledAppNotification>[
-              _reminder('cb-fb-1', _now.add(const Duration(days: 1))),
-              _reminder('cb-fb-2', _now.add(const Duration(days: 2))),
-            ], isIOS: false);
+        final result = await scheduler.scheduleUpcoming(
+          <ScheduledAppNotification>[
+            _reminder('cb-fb-1', _now.add(const Duration(days: 1))),
+            _reminder('cb-fb-2', _now.add(const Duration(days: 2))),
+          ],
+          isIOS: false,
+        );
 
         expect(result.exactAlarmFallbackUsed, isTrue);
         expect(result.scheduled, hasLength(2));
