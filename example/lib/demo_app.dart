@@ -72,6 +72,7 @@ class _NotificationKitDemoAppState extends State<NotificationKitDemoApp>
     _cubit = NotificationsCubit(
       getNotifications: GetNotifications(widget.repository),
       markAsRead: MarkAsRead(widget.repository),
+      clearNotifications: ClearNotifications(widget.repository),
     );
     _linkSubscription = widget.notificationService.links.listen(_openLink);
     if (widget.enableInboxPullTriggers) {

@@ -471,6 +471,34 @@ void main() {
 
     verify(() => local.clear()).called(1);
   });
+
+  test('clear is safe to call twice in a row', () async {
+    when(() => local.clear()).thenAnswer((_) async {});
+
+    await repository.clear();
+    await repository.clear();
+
+    verify(() => local.clear()).called(2);
+  });
+
+  test(
+    'a fetch that finishes after clear does not resurrect the cache',
+    () async {
+      final completer = Completer<List<AppNotification>>();
+      when(() => remote.fetchNotifications())
+          .thenAnswer((_) => completer.future);
+      when(() => local.readAll()).thenAnswer((_) async => <AppNotification>[]);
+      when(() => local.writeAll(any())).thenAnswer((_) async {});
+      when(() => local.clear()).thenAnswer((_) async {});
+
+      final fetching = repository.getNotifications();
+      await repository.clear();
+      completer.complete(<AppNotification>[buildNotification(id: 'a1')]);
+      await fetching;
+
+      verifyNever(() => local.writeAll(any()));
+    },
+  );
 }
 
 class _RacyLocalDataSource implements NotificationLocalDataSource {

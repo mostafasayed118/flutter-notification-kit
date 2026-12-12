@@ -12,6 +12,8 @@ class MockGetNotifications extends Mock implements GetNotifications {}
 
 class MockMarkAsRead extends Mock implements MarkAsRead {}
 
+class MockClearNotifications extends Mock implements ClearNotifications {}
+
 NotificationFetchResult fetchResult(
   List<AppNotification> notifications, {
   bool isStale = false,
@@ -25,16 +27,19 @@ NotificationFetchResult fetchResult(
 void main() {
   late MockGetNotifications getNotifications;
   late MockMarkAsRead markAsRead;
+  late MockClearNotifications clearNotifications;
   late TestNotificationLogger logger;
   late NotificationsCubit cubit;
 
   setUp(() {
     getNotifications = MockGetNotifications();
     markAsRead = MockMarkAsRead();
+    clearNotifications = MockClearNotifications();
     logger = TestNotificationLogger();
     cubit = NotificationsCubit(
       getNotifications: getNotifications,
       markAsRead: markAsRead,
+      clearNotifications: clearNotifications,
       logger: logger,
     );
   });
@@ -390,4 +395,62 @@ void main() {
       ),
     ],
   );
+
+  test('clearForLogout clears the repository and resets to initial', () async {
+    when(() => getNotifications()).thenAnswer(
+      (_) async => fetchResult(<AppNotification>[
+        buildNotification(id: '1'),
+        buildNotification(id: '2', isRead: true),
+      ]),
+    );
+    when(() => clearNotifications()).thenAnswer((_) async {});
+    await cubit.load();
+    expect(
+      cubit.state,
+      isA<NotificationsLoaded>().having(
+        (NotificationsLoaded state) => state.unreadCount,
+        'unread',
+        1,
+      ),
+    );
+
+    await cubit.clearForLogout();
+
+    expect(cubit.state, const NotificationsInitial());
+    verify(() => clearNotifications()).called(1);
+  });
+
+  test('clearForLogout is safe to call twice in a row', () async {
+    when(() => clearNotifications()).thenAnswer((_) async {});
+
+    await cubit.clearForLogout();
+    await cubit.clearForLogout();
+
+    expect(cubit.state, const NotificationsInitial());
+    verify(() => clearNotifications()).called(2);
+  });
+
+  test('clearForLogout still resets when clearing the cache fails', () async {
+    when(() => clearNotifications())
+        .thenAnswer((_) async => throw Exception('cache unavailable'));
+
+    await cubit.clearForLogout();
+
+    expect(cubit.state, const NotificationsInitial());
+  });
+
+  test('clearForLogout discards an in-flight load', () async {
+    final completer = Completer<NotificationFetchResult>();
+    when(() => getNotifications()).thenAnswer((_) => completer.future);
+    when(() => clearNotifications()).thenAnswer((_) async {});
+
+    final loading = cubit.load();
+    await cubit.clearForLogout();
+    completer.complete(
+      fetchResult(<AppNotification>[buildNotification(id: 'x')]),
+    );
+    await loading;
+
+    expect(cubit.state, const NotificationsInitial());
+  });
 }

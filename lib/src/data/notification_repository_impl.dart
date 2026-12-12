@@ -58,8 +58,13 @@ class NotificationRepositoryImpl implements NotificationRepository {
   final Random _random = Random();
   Future<void> _writeTail = Future<void>.value();
 
+  /// Bumped by [clear] so a fetch that started before the clear cannot
+  /// write its result into the emptied cache when it finishes.
+  int _generation = 0;
+
   @override
   Future<NotificationFetchResult> getNotifications() async {
+    final generation = _generation;
     late List<AppNotification> remoteItems;
     var attempt = 0;
     while (true) {
@@ -110,10 +115,17 @@ class NotificationRepositoryImpl implements NotificationRepository {
             : item,
     ];
 
-    try {
-      await _serializeWrite(() => _local.writeAll(_trimForCache(merged)));
-    } catch (error) {
-      _logger.warning('Writing the notification cache failed.', error);
+    if (generation == _generation) {
+      try {
+        await _serializeWrite(() => _local.writeAll(_trimForCache(merged)));
+      } catch (error) {
+        _logger.warning('Writing the notification cache failed.', error);
+      }
+    } else {
+      _logger.warning(
+        'Discarding the fetched notifications: the cache was cleared '
+        'while fetching.',
+      );
     }
 
     return NotificationFetchResult(notifications: merged);
@@ -130,7 +142,10 @@ class NotificationRepositoryImpl implements NotificationRepository {
   }
 
   @override
-  Future<void> clear() => _serializeWrite(() => _local.clear());
+  Future<void> clear() {
+    _generation++;
+    return _serializeWrite(() => _local.clear());
+  }
 
   /// Runs one write after every earlier write finished.
   ///

@@ -8,6 +8,7 @@ export 'src/data/datasources/notification_local_data_source.dart'
     show NotificationLocalDataSource;
 export 'src/data/datasources/notification_remote_data_source.dart';
 export 'src/domain/notification_repository.dart';
+export 'src/domain/usecases/clear_notifications.dart';
 export 'src/domain/usecases/get_notifications.dart';
 export 'src/domain/usecases/mark_as_read.dart';
 export 'src/models/app_notification.dart';
