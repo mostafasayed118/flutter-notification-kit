@@ -1,11 +1,30 @@
 # Changelog
 
+## 0.3.0 - 2026-12-12
+
+### Added
+
+- Configurable cache retention on `NotificationKitConfig`: `cacheMaxAge` (default 30 days) and `cacheMaxItems` (default 100), validated (items at least 1, age not negative) and included in equality.
+- The OEM notification coverage work (device capability and health-check helpers, rolling-window scheduling, and the D1/D5 reliability fixes listed under 0.2.0 below) rebased onto 0.2.0, preserving the scheduling opt-out (`schedulingEnabled`, nullable `timeZoneName`) and the platform-exception translation in `show`/`cancel`.
+
+### Changed
+
+- Example permission surfaces follow the D4-DETECT decision (2026-12-12): passive status copy is neutral, permission is requested only from an explicit enable tap, and only that request result can route to Settings.
+
 ## 0.2.0
+
+### Added
+
+- Rolling-window pre-scheduling (`NotificationRollingScheduler`, imported from `src/core/notification_rolling_scheduler.dart`): schedules the soonest reminders inside a 7-14 day window under kit pending ceilings (iOS 60, Android 200, Samsung 400), falls back to inexact scheduling when exact alarms are denied, and records expected/fired deliveries so missed reminders can be detected.
+- Device capability and OEM reliability helpers (`DeviceCapabilityService` interface, `DeviceBrand` detection over `device_info_plus`, `DeviceHealthSnapshot`, and recorded `OemDeepLinkAttempt`s): query permission, exact-alarm and battery-optimization state without prompting, and run the OEM component -> battery settings -> App Info deep-link fallthrough. Host Android activities implement the `flutter_notification_kit/oem_settings` channel (see the example app); without it the helpers degrade to recorded failures instead of throwing.
+- `schedule()` gained `requireExactAlarm` (default `true`): pass `false` to schedule inexactly when exact alarms are denied or revoked.
+- New dependency: `device_info_plus` 13.3.0.
+- Health-check wiring (Session B): `DeviceHealthSnapshot` gained the required `exactAlarmFallbackUsed` field (`null` = not recorded yet, never silently "never used"); `DeviceCapabilityService.recordExactAlarmFallbackUsed` records scheduler outcomes stickily; `NotificationRollingScheduler` gained the `onExactAlarmFallbackUsed` callback (wire it to the recorder; it fires only when a pass actually falls back to inexact scheduling). `DeviceCapabilityService.openSettings(OemSettingsDestination)` opens one targeted reliability destination (OEM component/Samsung deeplink, battery settings, or App Info) for per-item health-screen buttons. The example app ships a device-health page consuming the snapshot, recorded attempts, and missed reminders, a per-brand Arabic reliability checklist, and an inbox banner shown when notification permission is denied or permanently denied.
 
 ### Breaking
 
 - `NotificationKitConfig.timeZoneName` is now nullable and optional (`String?`). It is required only when scheduling is enabled; when `schedulingEnabled` is false it may be omitted and is not validated.
-
+- `DeviceHealthSnapshot` construction now requires `exactAlarmFallbackUsed`, and implementations of `DeviceCapabilityService` must implement `recordExactAlarmFallbackUsed` and `openSettings`.
 - Removed unused public surface: `NotificationPermissionStatus.isGranted`, `NotificationLogger.debug`, `GetUnreadCount`, and `NotificationLinkResolver` (including their barrel exports and files). Implementations of `NotificationLogger` no longer need a `debug` method.
 - Barrel no longer exports implementation files: `FlutterLocalNotificationService`, `HiveNotificationLocalDataSource`, `MockNotificationRemoteDataSource`, `NotificationRepositoryImpl`, `NotificationSchedulePolicy`, and `toZonedWallClock` are no longer exported from `flutter_notification_kit.dart`. Import them directly from their `src/` files (for example `package:flutter_notification_kit/src/core/local_notification_service.dart`) if needed.
 

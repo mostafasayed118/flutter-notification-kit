@@ -167,7 +167,13 @@ void main() {
     );
     await pumpDemoPage(tester, service);
 
-    expect(find.text('Notifications are denied'), findsOneWidget);
+    expect(
+      find.text(
+        'Notifications are off. Reminders will not arrive until they are '
+        'turned on.',
+      ),
+      findsOneWidget,
+    );
     expect(
       find.text(
         'Notifications are local only. Allow them so status updates and '
@@ -176,6 +182,8 @@ void main() {
       findsOneWidget,
     );
 
+    expect(service.requestCalls, 0);
+
     await tester.tap(find.byKey(const Key('request-permission')));
     await tester.pumpAndSettle();
 
@@ -183,20 +191,46 @@ void main() {
     expect(find.text('Notifications are allowed'), findsOneWidget);
   });
 
-  testWidgets('opens the system settings after a permanent denial', (
-    WidgetTester tester,
-  ) async {
-    final service = FakeLocalNotificationService(
-      permission: NotificationPermissionStatus.permanentlyDenied,
-    );
-    await pumpDemoPage(tester, service);
+  testWidgets(
+    'passive permanent denial stays neutral until request returns it',
+    (WidgetTester tester) async {
+      final service = FakeLocalNotificationService(
+        permission: NotificationPermissionStatus.permanentlyDenied,
+        requestResult: NotificationPermissionStatus.permanentlyDenied,
+      );
+      await pumpDemoPage(tester, service);
 
-    expect(find.text('Notifications are blocked'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('open-settings')));
-    await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Notifications are off. Reminders will not arrive until they are '
+          'turned on.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Notifications are blocked'), findsNothing);
+      expect(find.byKey(const Key('open-settings')), findsNothing);
+      expect(service.requestCalls, 0);
+      expect(service.openSettingsCalls, 0);
 
-    expect(service.openSettingsCalls, 1);
-  });
+      await tester.tap(find.byKey(const Key('request-permission')));
+      await tester.pumpAndSettle();
+
+      expect(service.requestCalls, 1);
+      expect(service.openSettingsCalls, 0);
+      expect(
+        find.text(
+          'Notifications are blocked. The app cannot ask again. '
+          'Open Settings to turn them on.',
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const Key('open-settings')));
+      await tester.pumpAndSettle();
+
+      expect(service.openSettingsCalls, 1);
+    },
+  );
 
   testWidgets('schedules a notification ten seconds ahead', (
     WidgetTester tester,

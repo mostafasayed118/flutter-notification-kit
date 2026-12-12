@@ -11,6 +11,7 @@ class FakeNotificationRepository implements NotificationRepository {
   int unreadCount;
   List<AppNotification> _notifications;
   int clearCalls = 0;
+  int getNotificationsCalls = 0;
   bool stale = false;
   Object? fetchError;
   Object? markAsReadError;
@@ -21,6 +22,7 @@ class FakeNotificationRepository implements NotificationRepository {
 
   @override
   Future<NotificationFetchResult> getNotifications() async {
+    getNotificationsCalls++;
     final pending = pendingFetch;
     if (pending != null) {
       await pending.future;

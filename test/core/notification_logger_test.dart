@@ -27,6 +27,16 @@ void main() {
       ]);
     });
 
+    test('a non-const instance logs through debugPrint', () {
+      final logger = DebugNotificationLogger();
+
+      logger.warning('careful', 'detail');
+
+      expect(messages, <String?>[
+        '[flutter_notification_kit] WARNING: careful (detail)',
+      ]);
+    });
+
     test('warning with an error appends it in parentheses', () {
       const DebugNotificationLogger().warning('careful', StateError('boom'));
 
@@ -52,6 +62,15 @@ void main() {
         const NotificationKitException('storage unavailable').toString(),
         'NotificationKitException: storage unavailable',
       );
+    });
+
+    test('fetch exception carries an optional status code', () {
+      final error = NotificationFetchException('offline', statusCode: 503);
+      final transportError = NotificationFetchException('offline');
+
+      expect(error.statusCode, 503);
+      expect(error.message, 'offline');
+      expect(transportError.statusCode, isNull);
     });
 
     test('subclasses inherit the prefixed toString', () {

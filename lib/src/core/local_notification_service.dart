@@ -57,8 +57,17 @@ abstract interface class LocalNotificationService {
   /// [ScheduledAppNotification.badgeNumber] updates the iOS app icon badge
   /// when the notification fires.
   ///
+  /// With [requireExactAlarm] true (the default) the notification is
+  /// scheduled with an exact alarm and fails when exact alarms are not
+  /// permitted. With it false the notification is scheduled inexactly
+  /// (the system may defer it), which is the fallback to use when exact
+  /// alarms are denied or revoked.
+  ///
   /// Throws a [StateError] when scheduling is disabled in the config.
-  Future<void> schedule(ScheduledAppNotification scheduled);
+  Future<void> schedule(
+    ScheduledAppNotification scheduled, {
+    bool requireExactAlarm = true,
+  });
 
   /// Cancels a pending or displayed notification.
   ///
@@ -212,7 +221,10 @@ class FlutterLocalNotificationService implements LocalNotificationService {
   }
 
   @override
-  Future<void> schedule(ScheduledAppNotification scheduled) async {
+  Future<void> schedule(
+    ScheduledAppNotification scheduled, {
+    bool requireExactAlarm = true,
+  }) async {
     await _ensureInitialized();
     if (!_config.schedulingEnabled) {
       throw StateError('Scheduling is disabled (schedulingEnabled is false).');
@@ -254,7 +266,9 @@ class FlutterLocalNotificationService implements LocalNotificationService {
             channel,
             badgeNumber: scheduled.badgeNumber,
           ),
-          androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+          androidScheduleMode: requireExactAlarm
+              ? AndroidScheduleMode.exactAllowWhileIdle
+              : AndroidScheduleMode.inexactAllowWhileIdle,
           payload: _normalizePayload(scheduled.notification.payload),
           matchDateTimeComponents: _repeatComponents(scheduled.repeat),
         );

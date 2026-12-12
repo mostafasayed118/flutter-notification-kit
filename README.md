@@ -4,8 +4,9 @@ Package version: 0.2.0.
 
 Reusable local notification toolkit for Flutter apps. It wraps
 `flutter_local_notifications` behind one service interface, adds channel and
-permission helpers, a schedule policy, deep link parsing, an optional cached
-inbox, and a Cubit for the inbox screen.
+permission helpers, a schedule policy, rolling-window pre-scheduling with a
+missed-reminder detector, device capability and OEM reliability helpers,
+deep link parsing, an optional cached inbox, and a Cubit for the inbox screen.
 
 Local notifications only. The package has no push provider, no Firebase, no
 backend, and no network calls. Notification `type` is an application defined
@@ -110,14 +111,21 @@ existing-channel mismatch warning described above.
 
 ```dart
 final status = await service.permissionStatus();
-if (status == NotificationPermissionStatus.denied) {
-  // Show your own explanation first, then ask the system.
+if (status != NotificationPermissionStatus.granted) {
+  // Passive status read (screen open, resume, refresh): show neutral
+  // "notifications are off" copy with an enable button. Never claim a
+  // permanent denial from this read, and never route to Settings from
+  // it: on Android a status check cannot distinguish a permanent
+  // denial from a plain denial (platform limit, see below).
+  //
+  // When the user taps your enable button, explain first, then ask:
   final updated = await service.requestPermission();
   if (updated == NotificationPermissionStatus.permanentlyDenied) {
+    // Only a request result may route to Settings.
     await service.openNotificationSettings();
   }
-} else if (status == NotificationPermissionStatus.permanentlyDenied) {
-  await service.openNotificationSettings();
+  // granted: continue normally.
+  // denied: keep the neutral copy and the enable button.
 }
 ```
 
@@ -125,6 +133,22 @@ Android 13 and newer require the runtime notification permission. Always
 explain why the app needs it before the system dialog, and offer a settings
 button after a permanent denial. iOS permission is requested the same way
 through the plugin.
+
+Platform limit (decided 2026-12-12, D4-DETECT): a passive
+`permissionStatus()` read must not be treated as a permanent-denial
+verdict. On Android, `permission_handler_android` reports a permanently
+denied POST_NOTIFICATIONS permission through the status path exactly like
+a never-requested or just-denied one; only the `requestPermission()` path
+resolves to `permanentlyDenied` (and returns it immediately, with no
+dialog, when the permission is permanently denied). Do not persist a
+permanently-denied verdict or an "asked before" flag to work around this:
+a stored verdict goes stale when the user changes Settings or reinstalls
+the app, and upstream guidance is never to persist the verdict. Keep the
+passive copy neutral, call `requestPermission()` only from a user tap on
+your enable action, and branch on that result: granted continues, denied
+keeps the neutral explainer with retry, permanentlyDenied offers the
+Settings path. Never call `requestPermission()` from screen open,
+resume, or refresh.
 
 ### 4. Show a notification
 
@@ -194,6 +218,96 @@ if (!await service.canScheduleExactNotifications()) {
   }
 }
 ```
+
+Direct `schedule()` is exact by default and fails when exact alarms are not
+permitted. Pass `requireExactAlarm: false` to schedule inexactly instead (the
+system may defer an inexact alarm); treat that fallback as the default path
+when exact alarms are denied or revoked, not as an edge case.
+
+### 5b. Pre-schedule a rolling window
+
+A scheduled local notification fires without the app running and without
+network, while a reminder that must first be pulled from an API needs the app
+to run first. Pre-schedule locally while the app is open: schedule the soonest
+reminders inside a 7-14 day rolling window and call again on every app launch
+and foreground resume to top the window up. Treat the API pull as a refresh,
+not as the delivery mechanism. Pre-scheduling reduces exposure to Doze and
+OEM killers; it does not eliminate it - alarms can still be delayed or
+dropped.
+
+```dart
+import 'package:flutter_notification_kit/src/core/device_capability.dart';
+import 'package:flutter_notification_kit/src/core/notification_rolling_scheduler.dart';
+
+final capabilities = DefaultDeviceCapabilityService(notifications: service);
+final snapshot = await capabilities.snapshot();
+
+final rolling = NotificationRollingScheduler(service: service);
+final result = await rolling.scheduleUpcoming(
+  reminders,
+  isIOS: false,
+  brand: snapshot.brand,
+);
+if (result.exactAlarmFallbackUsed) {
+  // Exact alarms were denied; the affected reminders were scheduled
+  // inexactly, the fallback was logged, and it is recorded here for a
+  // health-check screen.
+}
+final missed = result.missedReminders; // Expected but never observed fired.
+```
+
+Wire the scheduler outcome into the capability snapshot so the health check
+consumes it instead of guessing: pass
+`onExactAlarmFallbackUsed: capabilities.recordExactAlarmFallbackUsed` when
+constructing `NotificationRollingScheduler`. The callback fires only when a
+`scheduleUpcoming()` pass actually fell back to inexact scheduling (exact
+alarms denied) - never on a normal exact schedule and never on a failed
+one - so until a real fallback happens
+`snapshot().exactAlarmFallbackUsed` stays `null` (unknown - not "fallback never
+used"); recording is sticky, so a later exact success does not erase an
+earlier fallback. Supply a Hive string box as `capabilityBox` when
+constructing `DefaultDeviceCapabilityService` to persist that recorded
+value across process restarts (the example app does); without a box the
+record is in memory only and resets on restart.
+
+The scheduler audits the platform pending count on every call, so combined
+reminder and non-reminder notifications stay within the kit ceiling: iOS 60
+(a self-imposed margin under the hard 64 cap), Android 200 by default, and
+Samsung Android 400 (a margin under the reported - not Samsung-official -
+500 alarms per app/UID figure). Reminders beyond the horizon or the cap are
+counted in the result, not silently dropped to the platform. Every scheduled
+reminder records an expected delivery; call `recordFired(notificationId)`
+when the app observes delivery (for example on tap handling) so the
+missed-reminder detector reports only reminders that never fired. Supply a
+`HiveReminderDeliveryStore` to keep those records across restarts; the
+default store is in memory.
+
+The honest queryable device signals are the notification permission status,
+`canScheduleExactNotifications()`, and battery-optimization state - there is
+no autostart-state API on any OEM, and no health screen may claim to report
+autostart state. `snapshot()` reports all three without prompting (battery
+state is `null` when it cannot be queried, which means unknown, not off),
+plus the recorded exact-alarm fallback (`null` until a rolling-window call
+is recorded, then `true`/`false`). `openReliabilitySettings()` runs the
+deep-link fallthrough
+chain for the detected brand - OEM autostart component when one is published
+evidence (the Samsung Never-sleeping-apps deeplink is the only official OEM
+deeplink), then battery optimization settings, then App Info - and returns
+every recorded attempt as data. Attempts are the authoritative record; logs
+are secondary. Transsion and OnePlus skip the component attempt entirely.
+In the example app's brand checklist, the Transsion walkthrough steps that
+map to system settings are tappable through the same targeted opener
+(App Info for app management, battery-optimization settings for
+background activity); the two steps inside Phone Master itself carry an
+explicit reason instead, because no verified component opens Phone Master
+and no settings page performs its in-app autostart toggle.
+Build the health-check screen from the snapshot plus the recorded attempts:
+render `null` battery/fallback states as unknown, and show which attempted
+target actually launched (the first attempt with `launched == true`). The
+example app's device-health page demonstrates this, including a rolling
+top-up action whose outcome feeds the snapshot via the callback above.
+Never declare `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` or `USE_EXACT_ALARM`;
+the safe default is `ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS`.
 
 ### 6. Open a route when a notification is tapped
 
@@ -290,6 +404,27 @@ The inbox screen belongs to the application, not the package. The example pairs
 real app replaces the remote and storage implementations and keeps the same
 cubit and repository wiring.
 
+### Foreground pull triggers (example app, Session C)
+
+The example app demonstrates the Phase 6 inbox pull triggers on top of the
+existing cubit load path - there is no second fetch path and no new kit API.
+`InboxPullTrigger` (example only) pulls on app open and on foreground resume,
+then once per interval while the app stays foregrounded; `paused`/`hidden`/
+`detached` cancel the timer entirely, so there is no background polling.
+After 3 consecutive failures the interval backs off to 5 minutes, never
+beyond the 5-minute ceiling, and any success resets it to the poll interval.
+A failed pull keeps the last good data with `isStale` set (existing
+repository/cubit semantics); the pull itself only refreshes the inbox load
+and never fires OEM deep-link attempts - any user action from the inbox
+still routes through the existing paths. Badge and sound fire on sync, not
+per notification (the example inbox copy states this).
+
+The four timings are named constants in the example app, not magic numbers
+and not kit API: `kInboxPollInterval` (60s), `kInboxBackoffInterval` (5m),
+`kInboxBackoffFailureThreshold` (3), `kInboxMaxPollInterval` (5m ceiling).
+These are proposed defaults pending senior approval of the exact interval
+(J-P1-20); changing a value never touches the trigger logic.
+
 ### Badge source
 
 Use the repository unread count as `badgeNumber` so the iOS icon badge matches
@@ -348,8 +483,8 @@ With scheduling disabled, initialization does not load the time zone database
 or resolve a location, `timeZoneName` is not validated, and `schedule()` throws
 a `StateError` ("Scheduling is disabled (schedulingEnabled is false).").
 `canScheduleExactNotifications()` and `requestExactAlarmsPermission()` return
-`false` — that false means scheduling is turned off, not that the user denied
-permission — and `pendingNotificationIds()` returns an empty list. Showing
+`false` - that false means scheduling is turned off, not that the user denied
+permission - and `pendingNotificationIds()` returns an empty list. Showing
 notifications, the cached inbox, badges, and `cancelAll()` work as before.
 
 Because the app never schedules, its `AndroidManifest.xml` does not need the
@@ -418,6 +553,16 @@ Add the permissions and receivers to `android/app/src/main/AndroidManifest.xml`:
 </application>
 ```
 
+For the OEM reliability helpers, copy the `flutter_notification_kit/oem_settings`
+channel handler from the example app's `MainActivity.kt` into your host
+activity and add its `<queries>` block (OEM packages and settings actions) to
+the manifest; Android 11+ package visibility otherwise hides the components.
+Without the handler, `snapshot().batteryOptimizationIgnored` is `null` and
+`openReliabilitySettings()` returns one recorded failed App Info attempt -
+it never throws. The handler guards every launch with `resolveActivity` and
+records each attempt. Do not declare
+`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` or `USE_EXACT_ALARM`.
+
 The plugin supplies `POST_NOTIFICATIONS` and `VIBRATE`. Put a white silhouette
 status bar icon in `android/app/src/main/res/drawable/` and pass its name as
 `androidIcon`. Android does not accept a colored launcher icon there.
@@ -460,9 +605,10 @@ The example app shows the full setup for four chimes.
 
 | Topic | Behavior |
 | --- | --- |
-| iOS pending notifications | 64 per app. Enforced by `NotificationSchedulePolicy`. |
-| Samsung pending alarms | 500 per app at the device level. Documented, not enforced. Track your own budget if you schedule many. |
-| OEM battery managers | Scheduled notifications can be delayed or dropped after the app is killed. Test on target devices and explain battery exemptions to users. |
+| iOS pending notifications | 64 per app hard cap, enforced by `NotificationSchedulePolicy` for direct `schedule()`. The rolling scheduler caps itself at 60. |
+| Samsung pending alarms | 500 per app/UID is reported (not Samsung-official). The rolling scheduler caps Samsung at 400; direct `schedule()` does not enforce a Samsung budget. |
+| Android rolling ceiling | 200 pending by default in the rolling scheduler. |
+| OEM battery managers | Scheduled notifications can be delayed or dropped after the app is killed or the device reboots. Pre-scheduling reduces that exposure; it does not eliminate it. Test on target devices and explain battery exemptions to users. |
 | Android 13 permission | Runtime `POST_NOTIFICATIONS` request with an explanation before the system dialog. |
 | Android 14 exact alarms | Declare `SCHEDULE_EXACT_ALARM` and check `canScheduleExactNotifications()` before exact scheduling. |
 | iOS badge | `show(..., badgeNumber: n)` and `ScheduledAppNotification.badgeNumber` update the icon badge. |
@@ -473,11 +619,13 @@ The example app shows the full setup for four chimes.
 | Android notification channels | Created once per channel id. Changed channel settings have no effect on an existing id; use a new channel id or reinstall the app. Initialization warns through the logger when an existing channel differs from the config. |
 | Backend title contract | Send a non-empty title when you can. An empty title is coerced to null: the plugin receives a null title, and list rows should fall back to a per-type display title (the example inbox does). |
 
-Scheduling is exact-only: the kit schedules with an exact alarm and has no
-inexact fallback. If an exact alarm cannot be granted — for example the user
-denies or revokes the exact-alarm permission — scheduling fails with a
-`NotificationKitException` and nothing is scheduled; check
-`canScheduleExactNotifications()` and ask for the permission first.
+Direct `schedule()` is exact by default and fails with a
+`NotificationKitException` when an exact alarm cannot be granted - for
+example the user denies or revokes the exact-alarm permission; check
+`canScheduleExactNotifications()` and ask for the permission first. Pass
+`requireExactAlarm: false` to schedule inexactly instead. The rolling-window
+scheduler uses that fallback automatically when exact alarms are denied,
+logs it, and records it in its result.
 
 `show()` and `cancel()` platform failures are translated the same way: a
 platform error surfaces as a `NotificationKitException`

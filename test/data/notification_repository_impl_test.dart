@@ -320,6 +320,77 @@ void main() {
       );
     });
 
+    test('retention defaults to 30 days and 100 items', () async {
+      final now = DateTime.utc(2026, 12, 8, 12);
+      final items = <AppNotification>[
+        buildNotification(
+          id: 'stale',
+          createdAt: now.subtract(const Duration(days: 31)),
+        ),
+        for (var i = 0; i < 101; i++)
+          buildNotification(
+            id: 'n$i',
+            createdAt: now.subtract(Duration(minutes: i)),
+          ),
+      ];
+      when(() => remote.fetchNotifications()).thenAnswer((_) async => items);
+      when(() => local.readAll()).thenAnswer((_) async => <AppNotification>[]);
+      when(() => local.writeAll(any())).thenAnswer((_) async {});
+      final retentionRepository = NotificationRepositoryImpl(
+        remote: remote,
+        local: local,
+        logger: logger,
+        now: () => now,
+      );
+
+      await retentionRepository.getNotifications();
+
+      final written =
+          verify(() => local.writeAll(captureAny())).captured.single
+              as List<AppNotification>;
+      expect(written, hasLength(100));
+      expect(
+        written.map((AppNotification item) => item.id),
+        unorderedEquals(<String>[for (var i = 0; i < 100; i++) 'n$i']),
+      );
+    });
+
+    test('retention honors configured age and item limits', () async {
+      final now = DateTime.utc(2026, 12, 8, 12);
+      final items = <AppNotification>[
+        buildNotification(
+          id: 'old',
+          createdAt: now.subtract(const Duration(days: 2)),
+        ),
+        buildNotification(
+          id: 'newer',
+          createdAt: now.subtract(const Duration(hours: 1)),
+        ),
+        buildNotification(id: 'newest', createdAt: now),
+      ];
+      when(() => remote.fetchNotifications()).thenAnswer((_) async => items);
+      when(() => local.readAll()).thenAnswer((_) async => <AppNotification>[]);
+      when(() => local.writeAll(any())).thenAnswer((_) async {});
+      final retentionRepository = NotificationRepositoryImpl(
+        remote: remote,
+        local: local,
+        logger: logger,
+        now: () => now,
+        maxCacheAge: const Duration(days: 1),
+        maxCachedItems: 2,
+      );
+
+      await retentionRepository.getNotifications();
+
+      final written =
+          verify(() => local.writeAll(captureAny())).captured.single
+              as List<AppNotification>;
+      expect(
+        written.map((AppNotification item) => item.id),
+        unorderedEquals(<String>['newest', 'newer']),
+      );
+    });
+
     test('still returns remote data when the cache write fails', () async {
       final remoteItems = <AppNotification>[buildNotification(id: '1')];
       when(() => remote.fetchNotifications())

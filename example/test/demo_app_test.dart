@@ -1,11 +1,16 @@
+// ignore_for_file: implementation_imports
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_notification_kit/flutter_notification_kit.dart';
+import 'package:flutter_notification_kit/src/core/notification_rolling_scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notification_kit_example/demo_app.dart';
+import 'package:notification_kit_example/pages/device_health_page.dart';
 import 'package:notification_kit_example/pages/inbox_page.dart';
 import 'package:notification_kit_example/pages/notification_link_page.dart';
 import 'package:notification_kit_example/pages/unknown_route_page.dart';
 
+import 'helpers/fake_device_capability_service.dart';
 import 'helpers/fake_local_notification_service.dart';
 import 'helpers/fake_notification_repository.dart';
 
@@ -135,6 +140,44 @@ void main() {
     expect(find.text('No notifications yet.'), findsOneWidget);
   });
 
+  testWidgets('opens the device health page when capabilities are wired', (
+    WidgetTester tester,
+  ) async {
+    final service = FakeLocalNotificationService();
+    final capabilities = FakeDeviceCapabilityService();
+
+    await tester.pumpWidget(
+      NotificationKitDemoApp(
+        notificationService: service,
+        repository: repository,
+        capabilities: capabilities,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('open-health')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(DeviceHealthPage), findsOneWidget);
+    expect(find.text('Device health'), findsOneWidget);
+  });
+
+  testWidgets('hides the health action when capabilities are not wired', (
+    WidgetTester tester,
+  ) async {
+    final service = FakeLocalNotificationService();
+
+    await tester.pumpWidget(
+      NotificationKitDemoApp(
+        notificationService: service,
+        repository: repository,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('open-health')), findsNothing);
+  });
+
   testWidgets('shows a message when initialization fails', (
     WidgetTester tester,
   ) async {
@@ -155,5 +198,365 @@ void main() {
       find.textContaining('Could not initialize local notifications'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('pull triggers fire on open, resume, and interval, and '
+      'stop in background', (WidgetTester tester) async {
+    final service = FakeLocalNotificationService();
+
+    await tester.pumpWidget(
+      NotificationKitDemoApp(
+        notificationService: service,
+        repository: repository,
+        enableInboxPullTriggers: true,
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(repository.getNotificationsCalls, 1);
+
+    // Repeated foreground resumes pull each time but must not stack
+    // timers: one interval later exactly one periodic pull fires.
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(repository.getNotificationsCalls, 3);
+
+    await tester.pump(const Duration(seconds: 30));
+    expect(repository.getNotificationsCalls, 3);
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pump();
+    expect(repository.getNotificationsCalls, 4);
+
+    // Background stops polling entirely.
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump(const Duration(minutes: 5));
+    expect(repository.getNotificationsCalls, 4);
+
+    // Foreground again pulls immediately.
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(repository.getNotificationsCalls, 5);
+
+    // Disposing the app cancels the pending timer.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(minutes: 5));
+    expect(repository.getNotificationsCalls, 5);
+  });
+
+  testWidgets('first pull shows the empty state when the inbox is empty', (
+    WidgetTester tester,
+  ) async {
+    final service = FakeLocalNotificationService();
+
+    await tester.pumpWidget(
+      NotificationKitDemoApp(
+        notificationService: service,
+        repository: repository,
+        enableInboxPullTriggers: true,
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(repository.getNotificationsCalls, 1);
+
+    await tester.tap(find.byKey(const Key('open-inbox')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('No notifications yet.'), findsOneWidget);
+    expect(repository.getNotificationsCalls, greaterThan(1));
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(minutes: 5));
+  });
+
+  testWidgets('first pull failure with no data shows an error and retry', (
+    WidgetTester tester,
+  ) async {
+    final service = FakeLocalNotificationService();
+    repository.fetchError = const NotificationFetchException('offline');
+
+    await tester.pumpWidget(
+      NotificationKitDemoApp(
+        notificationService: service,
+        repository: repository,
+        enableInboxPullTriggers: true,
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(repository.getNotificationsCalls, 1);
+
+    await tester.tap(find.byKey(const Key('open-inbox')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('offline'), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(minutes: 5));
+  });
+
+  testWidgets('first pull with cached data shows the stale offline line', (
+    WidgetTester tester,
+  ) async {
+    final service = FakeLocalNotificationService();
+    repository
+      ..stale = true
+      ..notifications = <AppNotification>[
+        AppNotification(
+          id: 'first-pull',
+          title: 'Title first-pull',
+          body: 'Body first-pull',
+          type: 'order_updates',
+          isRead: false,
+          createdAt: DateTime.utc(2026, 12, 8),
+        ),
+      ];
+
+    await tester.pumpWidget(
+      NotificationKitDemoApp(
+        notificationService: service,
+        repository: repository,
+        enableInboxPullTriggers: true,
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(repository.getNotificationsCalls, 1);
+
+    await tester.tap(find.byKey(const Key('open-inbox')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Showing cached notifications. You are offline.'),
+      findsOneWidget,
+    );
+    expect(find.text('Title first-pull'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(minutes: 5));
+  });
+
+  testWidgets('pulls do not clear the denied banner', (
+    WidgetTester tester,
+  ) async {
+    final service = FakeLocalNotificationService(
+      permission: NotificationPermissionStatus.denied,
+    );
+
+    await tester.pumpWidget(
+      NotificationKitDemoApp(
+        notificationService: service,
+        repository: repository,
+        enableInboxPullTriggers: true,
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    await tester.tap(find.byKey(const Key('open-inbox')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('inbox-permission-banner')), findsOneWidget);
+    expect(find.textContaining('Notifications are off'), findsOneWidget);
+
+    final callsBefore = repository.getNotificationsCalls;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    await tester.pump();
+
+    expect(repository.getNotificationsCalls, greaterThan(callsBefore));
+    expect(find.byKey(const Key('inbox-permission-banner')), findsOneWidget);
+    expect(find.textContaining('Notifications are off'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(minutes: 5));
+  });
+
+  testWidgets('pulls do not clear the permanently denied banner', (
+    WidgetTester tester,
+  ) async {
+    final service = FakeLocalNotificationService(
+      permission: NotificationPermissionStatus.permanentlyDenied,
+    );
+
+    await tester.pumpWidget(
+      NotificationKitDemoApp(
+        notificationService: service,
+        repository: repository,
+        enableInboxPullTriggers: true,
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    await tester.tap(find.byKey(const Key('open-inbox')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('inbox-permission-banner')), findsOneWidget);
+    expect(find.textContaining('Notifications are off'), findsOneWidget);
+    expect(find.textContaining('Notifications are blocked'), findsNothing);
+    expect(service.requestCalls, 0);
+    expect(service.openSettingsCalls, 0);
+
+    final callsBefore = repository.getNotificationsCalls;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    await tester.pump();
+
+    expect(repository.getNotificationsCalls, greaterThan(callsBefore));
+    expect(find.byKey(const Key('inbox-permission-banner')), findsOneWidget);
+    expect(find.textContaining('Notifications are off'), findsOneWidget);
+    expect(find.textContaining('Notifications are blocked'), findsNothing);
+    expect(service.requestCalls, 0);
+    expect(service.openSettingsCalls, 0);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(minutes: 5));
+  });
+
+  testWidgets('pulls do not clear the missed-reminder checklist guidance', (
+    WidgetTester tester,
+  ) async {
+    final service = FakeLocalNotificationService();
+    final capabilities = FakeDeviceCapabilityService();
+    final store = InMemoryReminderDeliveryStore();
+    await store.upsert(
+      ReminderDeliveryRecord(
+        notificationId: 999003,
+        reminderId: 'pull-preserve-miss',
+        expectedAt: DateTime.now().subtract(const Duration(hours: 3)),
+      ),
+    );
+    final scheduler = NotificationRollingScheduler(
+      service: service,
+      store: store,
+      onExactAlarmFallbackUsed: capabilities.recordExactAlarmFallbackUsed,
+    );
+
+    await tester.pumpWidget(
+      NotificationKitDemoApp(
+        notificationService: service,
+        repository: repository,
+        capabilities: capabilities,
+        rollingScheduler: scheduler,
+        enableInboxPullTriggers: true,
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    await tester.tap(find.byKey(const Key('open-health')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('health-guidance')), findsOneWidget);
+    expect(find.byKey(const Key('health-open-checklist')), findsOneWidget);
+    expect(find.text('Missed reminders: 1'), findsOneWidget);
+
+    final callsBefore = repository.getNotificationsCalls;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    await tester.pump();
+
+    expect(repository.getNotificationsCalls, greaterThan(callsBefore));
+    expect(find.byKey(const Key('health-guidance')), findsOneWidget);
+    expect(find.byKey(const Key('health-open-checklist')), findsOneWidget);
+    expect(find.text('Missed reminders: 1'), findsOneWidget);
+    expect(
+      find.byKey(const Key('health-missed-pull-preserve-miss')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(minutes: 5));
+  });
+
+  testWidgets(
+    'home card and inbox show neutral copy for passive permanent denial',
+    (WidgetTester tester) async {
+      final service = FakeLocalNotificationService(
+        permission: NotificationPermissionStatus.permanentlyDenied,
+      );
+
+      await tester.pumpWidget(
+        NotificationKitDemoApp(
+          notificationService: service,
+          repository: repository,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          'Notifications are off. Reminders will not arrive '
+          'until they are turned on.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Notifications are blocked'), findsNothing);
+      expect(service.requestCalls, 0);
+      expect(service.openSettingsCalls, 0);
+
+      await tester.tap(find.byKey(const Key('open-inbox')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(InboxPage), findsOneWidget);
+      expect(
+        find.text(
+          'Notifications are off. Reminders will not arrive '
+          'until they are turned on.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Notifications are blocked'), findsNothing);
+      expect(service.requestCalls, 0);
+      expect(service.openSettingsCalls, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('home card and inbox show the same denied copy', (
+    WidgetTester tester,
+  ) async {
+    final service = FakeLocalNotificationService(
+      permission: NotificationPermissionStatus.denied,
+    );
+
+    await tester.pumpWidget(
+      NotificationKitDemoApp(
+        notificationService: service,
+        repository: repository,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text(
+        'Notifications are off. Reminders will not arrive '
+        'until they are turned on.',
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const Key('open-inbox')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(InboxPage), findsOneWidget);
+    expect(
+      find.text(
+        'Notifications are off. Reminders will not arrive '
+        'until they are turned on.',
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
   });
 }

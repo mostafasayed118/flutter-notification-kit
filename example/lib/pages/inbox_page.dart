@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_notification_kit/flutter_notification_kit.dart';
+
+import '../permission_copy.dart';
 
 /// Example inbox that reads notifications through the repository and cubit.
 ///
@@ -32,10 +36,77 @@ class InboxPage extends StatefulWidget {
 }
 
 class _InboxPageState extends State<InboxPage> {
+  NotificationPermissionStatus? _permissionStatus;
+
+  /// True only when an explicit `requestPermission()` tap in this page
+  /// returned permanently denied. Passive reads never set this, so the
+  /// banner stays neutral until the user actually asks (D4-DETECT).
+  bool _permissionBlockedAfterRequest = false;
+  bool _permissionBusy = false;
+
   @override
   void initState() {
     super.initState();
     widget.cubit.load();
+    unawaited(_refreshPermissionStatus());
+  }
+
+  Future<void> _refreshPermissionStatus() async {
+    try {
+      final status = await widget.service.permissionStatus();
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _permissionStatus = status;
+        if (status == NotificationPermissionStatus.granted) {
+          _permissionBlockedAfterRequest = false;
+        }
+      });
+    } catch (_) {
+      // The banner is best-effort; the list still works without it.
+    }
+  }
+
+  Future<void> _enableNotifications() async {
+    if (_permissionBusy) {
+      return;
+    }
+    setState(() => _permissionBusy = true);
+    try {
+      final status = await widget.service.requestPermission();
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _permissionStatus = status;
+        _permissionBlockedAfterRequest =
+            status == NotificationPermissionStatus.permanentlyDenied;
+      });
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not enable notifications.')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _permissionBusy = false);
+      }
+    }
+  }
+
+  Future<void> _openNotificationSettings() async {
+    try {
+      await widget.service.openNotificationSettings();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not open settings.')),
+        );
+      }
+    }
+    await _refreshPermissionStatus();
   }
 
   Future<void> _open(AppNotification notification) async {
@@ -67,43 +138,105 @@ class _InboxPageState extends State<InboxPage> {
       child: Scaffold(
         appBar: AppBar(title: const Text('Inbox')),
         body: SafeArea(
-          child: BlocBuilder<NotificationsCubit, NotificationsState>(
-            bloc: widget.cubit,
-            builder: (BuildContext context, NotificationsState state) {
-              return switch (state) {
-                NotificationsInitial() || NotificationsLoading() =>
-                  const Center(child: CircularProgressIndicator()),
-                NotificationsEmpty() => const Center(
-                  child: Text('No notifications yet.'),
+          child: Column(
+            children: <Widget>[
+              if (_permissionStatus != null &&
+                  _permissionStatus != NotificationPermissionStatus.granted)
+                _buildPermissionBanner(_permissionStatus!),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: Text(
+                  'Badge and sound fire on sync, not per notification - '
+                  'opening the app once a day gives one badge and sound '
+                  'burst, not an alert per notification.',
+                  key: Key('inbox-sync-copy'),
                 ),
-                NotificationsError(:final message) => Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Text(message),
-                      const SizedBox(height: 12),
-                      FilledButton(
-                        onPressed: widget.cubit.load,
-                        child: const Text('Retry'),
+              ),
+              Expanded(
+                child: BlocBuilder<NotificationsCubit, NotificationsState>(
+                  bloc: widget.cubit,
+                  builder: (BuildContext context, NotificationsState state) {
+                    return switch (state) {
+                      NotificationsInitial() || NotificationsLoading() =>
+                        const Center(child: CircularProgressIndicator()),
+                      NotificationsEmpty() => const Center(
+                        child: Text('No notifications yet.'),
                       ),
-                    ],
-                  ),
+                      NotificationsError(:final message) => Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Text(message),
+                            const SizedBox(height: 12),
+                            FilledButton(
+                              onPressed: widget.cubit.load,
+                              child: const Text('Retry'),
+                            ),
+                          ],
+                        ),
+                      ),
+                      NotificationsMarkAsReadFailed(
+                        :final notifications,
+                        :final unreadCount,
+                        :final isStale,
+                      ) =>
+                        _buildList(notifications, unreadCount, isStale),
+                      NotificationsLoaded(
+                        :final notifications,
+                        :final unreadCount,
+                        :final isStale,
+                      ) =>
+                        _buildList(notifications, unreadCount, isStale),
+                    };
+                  },
                 ),
-                NotificationsMarkAsReadFailed(
-                  :final notifications,
-                  :final unreadCount,
-                  :final isStale,
-                ) =>
-                  _buildList(notifications, unreadCount, isStale),
-                NotificationsLoaded(
-                  :final notifications,
-                  :final unreadCount,
-                  :final isStale,
-                ) =>
-                  _buildList(notifications, unreadCount, isStale),
-              };
-            },
+              ),
+            ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPermissionBanner(NotificationPermissionStatus status) {
+    final blocked =
+        _permissionBlockedAfterRequest &&
+        status == NotificationPermissionStatus.permanentlyDenied;
+    return Material(
+      key: const Key('inbox-permission-banner'),
+      color: Theme.of(context).colorScheme.errorContainer,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        child: Row(
+          children: <Widget>[
+            Icon(
+              Icons.notifications_off_outlined,
+              color: Theme.of(context).colorScheme.onErrorContainer,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                blocked
+                    ? kPermanentlyDeniedPermissionCopy
+                    : kDeniedPermissionCopy,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: Theme.of(context).colorScheme.onErrorContainer,
+                ),
+              ),
+            ),
+            if (blocked)
+              TextButton(
+                key: const Key('inbox-open-settings'),
+                onPressed: _openNotificationSettings,
+                child: const Text('Open settings'),
+              )
+            else
+              TextButton(
+                key: const Key('inbox-enable-notifications'),
+                onPressed: _permissionBusy ? null : _enableNotifications,
+                child: const Text('Allow notifications'),
+              ),
+          ],
         ),
       ),
     );

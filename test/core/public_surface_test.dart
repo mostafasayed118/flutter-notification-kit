@@ -16,6 +16,7 @@ void main() {
     expect(
       exports,
       <String>[
+        'src/core/device_capability.dart',
         'src/core/local_notification_service.dart',
         'src/core/notification_kit_exception.dart',
         'src/core/notification_logger.dart',
@@ -25,6 +26,8 @@ void main() {
         'src/domain/usecases/get_notifications.dart',
         'src/domain/usecases/mark_as_read.dart',
         'src/models/app_notification.dart',
+        'src/models/device_brand.dart',
+        'src/models/device_capability.dart',
         'src/models/notification_channel_config.dart',
         'src/models/notification_fetch_result.dart',
         'src/models/notification_kit_config.dart',

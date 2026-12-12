@@ -2,11 +2,12 @@ import 'package:flutter/foundation.dart';
 
 /// Guards the platform limits applied to pending local notifications.
 ///
-/// Scheduling is exact-only: notifications are scheduled with an exact
-/// alarm and there is no inexact fallback. When an exact alarm cannot be
-/// granted (for example the user denied the exact-alarm permission, or it
-/// was revoked), scheduling fails instead of silently falling back to an
-/// inexact time.
+/// Direct scheduling is exact by default: `schedule()` uses an exact
+/// alarm and fails when an exact alarm cannot be granted (for example the
+/// user denied the exact-alarm permission, or it was revoked). Callers may
+/// explicitly opt into inexact scheduling with `requireExactAlarm: false`;
+/// the rolling-window scheduler does so when exact alarms are not allowed,
+/// and records that fallback instead of dropping the reminder silently.
 class NotificationSchedulePolicy {
   /// Creates a schedule policy.
   ///
