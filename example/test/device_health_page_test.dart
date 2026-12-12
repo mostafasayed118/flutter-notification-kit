@@ -5,6 +5,7 @@ import 'package:flutter_notification_kit/flutter_notification_kit.dart';
 import 'package:flutter_notification_kit/src/core/notification_rolling_scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notification_kit_example/pages/device_health_page.dart';
+import 'package:notification_kit_example/permission_copy.dart';
 
 import 'helpers/fake_device_capability_service.dart';
 import 'helpers/fake_local_notification_service.dart';
@@ -251,6 +252,30 @@ void main() {
     );
   });
 
+  testWidgets('exact tile says scheduling disabled when opted out', (
+    WidgetTester tester,
+  ) async {
+    final capabilities = FakeDeviceCapabilityService(
+      exactAllowed: false,
+      schedulingEnabled: false,
+    );
+    final service = FakeLocalNotificationService()
+      ..schedulingEnabledValue = false;
+
+    await pumpHealth(tester, capabilities, notificationService: service);
+
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('health-exact')),
+        matching: find.text('Scheduling disabled'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Exact alarms not allowed'), findsNothing);
+    expect(find.byKey(const Key('health-open-exact')), findsNothing);
+    expect(find.byKey(const Key('health-guidance')), findsNothing);
+  });
+
   testWidgets('per-item settings buttons open their destinations', (
     WidgetTester tester,
   ) async {
@@ -267,7 +292,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const Key('health-permission')),
-        matching: find.text('Notifications not enabled'),
+        matching: find.text(kDeniedPermissionCopy),
       ),
       findsOneWidget,
     );
@@ -310,11 +335,11 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const Key('health-permission')),
-        matching: find.text('Notifications not enabled'),
+        matching: find.text(kDeniedPermissionCopy),
       ),
       findsOneWidget,
     );
-    expect(find.text('Notifications blocked'), findsNothing);
+    expect(find.text(kPermanentlyDeniedPermissionCopy), findsNothing);
     expect(find.byKey(const Key('health-open-permission')), findsNothing);
     expect(service.requestCalls, 0);
     expect(service.openSettingsCalls, 0);
@@ -326,7 +351,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const Key('health-permission')),
-        matching: find.text('Notifications blocked'),
+        matching: find.text(kPermanentlyDeniedPermissionCopy),
       ),
       findsOneWidget,
     );

@@ -104,7 +104,9 @@ class NotificationsCubit extends Cubit<NotificationsState> {
     emit(
       NotificationsLoaded(
         notifications: List<AppNotification>.unmodifiable(updated),
-        unreadCount: latest.unreadCount > 0 ? latest.unreadCount - 1 : 0,
+        unreadCount: updated
+            .where((AppNotification item) => !item.isRead)
+            .length,
         isStale: latest.isStale,
       ),
     );

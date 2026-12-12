@@ -3,6 +3,23 @@ import 'package:equatable/equatable.dart';
 /// Importance used when creating an Android notification channel.
 enum NotificationImportance { min, low, defaultImportance, high, max }
 
+/// How much notification content may appear on the lock screen.
+///
+/// Mirrors Android notification visibility. The safe default is
+/// [private]: the lock shade shows that a notification arrived without
+/// revealing its content. Hosts that need the full title and body on the
+/// lock screen opt in explicitly with [public].
+enum NotificationLockScreenVisibility {
+  /// Full title and body may appear on the lock screen.
+  public,
+
+  /// The lock shade shows a redacted summary, not the content.
+  private,
+
+  /// Nothing about the notification appears on the lock screen.
+  secret,
+}
+
 /// Configuration for one Android notification channel and its iOS sounds.
 class NotificationChannelConfig extends Equatable {
   /// Creates a channel configuration.
@@ -15,6 +32,7 @@ class NotificationChannelConfig extends Equatable {
     this.playSound = true,
     this.enableVibration = true,
     this.showBadge = true,
+    this.visibility = NotificationLockScreenVisibility.private,
   });
 
   /// Android channel id. Keep it stable across releases.
@@ -43,6 +61,9 @@ class NotificationChannelConfig extends Equatable {
   /// Whether the notification may update the app badge.
   final bool showBadge;
 
+  /// How much content may appear on the lock screen for this channel.
+  final NotificationLockScreenVisibility visibility;
+
   @override
   List<Object?> get props => <Object?>[
     id,
@@ -53,5 +74,6 @@ class NotificationChannelConfig extends Equatable {
     playSound,
     enableVibration,
     showBadge,
+    visibility,
   ];
 }

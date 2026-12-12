@@ -7,16 +7,55 @@ import '../core/notification_logger.dart';
 /// A validated internal deep link carried by a notification payload.
 class NotificationLink extends Equatable {
   /// Creates a notification link.
-  const NotificationLink({
+  ///
+  /// The arguments signature used for equality is computed once here, so
+  /// comparing links never encodes JSON and never throws, even when an
+  /// argument value is not JSON encodable.
+  NotificationLink({
     required this.route,
     this.arguments = const <String, Object?>{},
-  });
+  }) : _argumentsSignature = _signatureOf(arguments);
 
   /// Absolute in app route such as `/orders/42`.
   final String route;
 
   /// Arguments passed to the navigator.
   final Map<String, Object?> arguments;
+
+  final String _argumentsSignature;
+
+  static String _signatureOf(Map<String, Object?> arguments) {
+    final keys = arguments.keys.toList()..sort();
+    try {
+      return jsonEncode(<String, Object?>{
+        for (final key in keys) key: arguments[key],
+      });
+    } catch (_) {
+      // Non-encodable values: fall back to a per-value description that
+      // keeps equal instances equal and distinct instances distinct.
+      return keys
+          .map(
+            (String key) =>
+                '$key=${arguments[key].runtimeType}#${identityHashCode(arguments[key])}',
+          )
+          .join(',');
+    }
+  }
+
+  static bool _isStrictRoute(String route) {
+    if (route.startsWith('//') || route.contains('?') || route.contains('#')) {
+      return false;
+    }
+    final segments = route.split('/').skip(1).toList();
+    if (segments.isNotEmpty && segments.last.isEmpty) {
+      segments.removeLast();
+    }
+    return segments.isNotEmpty &&
+        segments.every(
+          (String segment) =>
+              segment.isNotEmpty && segment != '.' && segment != '..',
+        );
+  }
 
   /// Parses a raw payload produced by the backend or by the app.
   ///
@@ -52,6 +91,10 @@ class NotificationLink extends Equatable {
       logger?.warning('Notification route must start with a slash.');
       return null;
     }
+    if (!_isStrictRoute(route)) {
+      logger?.warning('Notification route is not a strict absolute route.');
+      return null;
+    }
 
     var arguments = const <String, Object?>{};
     final rawArguments = decoded['arguments'];
@@ -73,11 +116,4 @@ class NotificationLink extends Equatable {
 
   @override
   List<Object?> get props => <Object?>[route, _argumentsSignature];
-
-  String get _argumentsSignature {
-    final keys = arguments.keys.toList()..sort();
-    return jsonEncode(<String, Object?>{
-      for (final key in keys) key: arguments[key],
-    });
-  }
 }

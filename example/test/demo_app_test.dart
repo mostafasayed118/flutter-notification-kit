@@ -25,7 +25,7 @@ void main() {
     WidgetTester tester,
   ) async {
     final service = FakeLocalNotificationService()
-      ..initial = const NotificationLink(
+      ..initial = NotificationLink(
         route: '/orders/ORD-1042',
         arguments: <String, Object?>{'orderId': 'ORD-1042'},
       );
@@ -73,7 +73,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    service.emitLink(const NotificationLink(route: '/cart'));
+    service.emitLink(NotificationLink(route: '/cart'));
     await tester.pumpAndSettle();
 
     expect(find.byType(NotificationLinkPage), findsOneWidget);
@@ -83,7 +83,7 @@ void main() {
   testWidgets('does not push the same link page twice', (
     WidgetTester tester,
   ) async {
-    const link = NotificationLink(route: '/orders/ORD-1042');
+    final link = NotificationLink(route: '/orders/ORD-1042');
     final service = FakeLocalNotificationService()..initial = link;
     await tester.pumpWidget(
       NotificationKitDemoApp(
@@ -102,7 +102,7 @@ void main() {
     );
   });
 
-  testWidgets('shows a fallback page for an unknown route', (
+  testWidgets('does not navigate for an unknown route link', (
     WidgetTester tester,
   ) async {
     final service = FakeLocalNotificationService();
@@ -114,11 +114,150 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    service.emitLink(const NotificationLink(route: '/missing'));
+    service.emitLink(NotificationLink(route: '/missing'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(UnknownRoutePage), findsOneWidget);
-    expect(find.text('No screen is registered for /missing.'), findsOneWidget);
+    expect(find.byType(UnknownRoutePage), findsNothing);
+    expect(find.byType(NotificationLinkPage), findsNothing);
+    expect(find.text('Notification kit demo'), findsOneWidget);
+  });
+
+  testWidgets('does not open privileged screens from a payload link', (
+    WidgetTester tester,
+  ) async {
+    final service = FakeLocalNotificationService();
+    await tester.pumpWidget(
+      NotificationKitDemoApp(
+        notificationService: service,
+        repository: repository,
+        capabilities: FakeDeviceCapabilityService(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    service.emitLink(NotificationLink(route: '/device-health'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(DeviceHealthPage), findsNothing);
+    expect(find.text('Notification kit demo'), findsOneWidget);
+  });
+
+  testWidgets('records a rolling firing when a shade link is tapped', (
+    WidgetTester tester,
+  ) async {
+    final service = FakeLocalNotificationService();
+    final store = InMemoryReminderDeliveryStore();
+    final scheduler = NotificationRollingScheduler(
+      service: service,
+      store: store,
+    );
+    await store.upsert(
+      ReminderDeliveryRecord(
+        notificationId: stableNotificationId('demo-record-1'),
+        reminderId: 'demo-record-1',
+        expectedAt: DateTime.now(),
+      ),
+    );
+
+    await tester.pumpWidget(
+      NotificationKitDemoApp(
+        notificationService: service,
+        repository: repository,
+        rollingScheduler: scheduler,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    service.emitLink(
+      NotificationLink(
+        route: '/cart',
+        arguments: <String, Object?>{'notificationId': 'demo-record-1'},
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final records = await store.readAll();
+    expect(records, hasLength(1));
+    expect(records.single.firedAt, isNotNull);
+  });
+
+  testWidgets('home unread count follows cubit pulls', (
+    WidgetTester tester,
+  ) async {
+    final service = FakeLocalNotificationService();
+    repository.notifications = <AppNotification>[
+      AppNotification(
+        id: 'home-item',
+        title: 'Home item',
+        body: 'Body',
+        type: 'order_confirmed',
+        createdAt: DateTime.utc(2026, 12, 8),
+      ),
+    ];
+
+    await tester.pumpWidget(
+      NotificationKitDemoApp(
+        notificationService: service,
+        repository: repository,
+        enableInboxPullTriggers: true,
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.textContaining('badge: 1'), findsOneWidget);
+
+    repository.notifications = <AppNotification>[
+      AppNotification(
+        id: 'home-item',
+        title: 'Home item',
+        body: 'Body',
+        type: 'order_confirmed',
+        isRead: true,
+        createdAt: DateTime.utc(2026, 12, 8),
+      ),
+    ];
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.textContaining('badge: 0'), findsOneWidget);
+    expect(find.textContaining('badge: 1'), findsNothing);
+  });
+
+  testWidgets('cancel all resets the home count and inbox state', (
+    WidgetTester tester,
+  ) async {
+    final service = FakeLocalNotificationService();
+    repository.notifications = <AppNotification>[
+      AppNotification(
+        id: 'cancel-item',
+        title: 'Cancel item',
+        body: 'Body',
+        type: 'order_confirmed',
+        createdAt: DateTime.utc(2026, 12, 8),
+      ),
+    ];
+
+    await tester.pumpWidget(
+      NotificationKitDemoApp(
+        notificationService: service,
+        repository: repository,
+        enableInboxPullTriggers: true,
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.textContaining('badge: 1'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('cancel-all')));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('badge: 0'), findsOneWidget);
+    expect(find.textContaining('badge: 1'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('open-inbox')));
+    await tester.pumpAndSettle();
+    expect(find.text('No notifications yet.'), findsOneWidget);
   });
 
   testWidgets('opens the inbox from the demo app bar', (

@@ -40,6 +40,31 @@ void main() {
       expect(notification.payload, isNull);
     });
 
+    test('parses the snake_case created_at key', () {
+      final notification = AppNotification.fromJson(<String, Object?>{
+        'id': 'order-9',
+        'title': 'Order',
+        'body': 'Body',
+        'type': 'order_confirmed',
+        'created_at': '2026-12-08T09:30:00.000Z',
+      });
+
+      expect(notification.createdAt, DateTime.utc(2026, 12, 8, 9, 30));
+    });
+
+    test('prefers createdAt when both date keys are present', () {
+      final notification = AppNotification.fromJson(<String, Object?>{
+        'id': 'order-10',
+        'title': 'Order',
+        'body': 'Body',
+        'type': 'order_confirmed',
+        'createdAt': '2026-12-01T09:30:00.000Z',
+        'created_at': '2026-12-08T09:30:00.000Z',
+      });
+
+      expect(notification.createdAt, DateTime.utc(2026, 12, 1, 9, 30));
+    });
+
     test('coerces an empty title to null', () {
       final notification = AppNotification(
         id: '1',

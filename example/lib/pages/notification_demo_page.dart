@@ -1,14 +1,20 @@
 // ignore_for_file: implementation_imports
 
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_notification_kit/flutter_notification_kit.dart';
 import 'package:flutter_notification_kit/src/core/notification_rolling_scheduler.dart';
 import 'package:flutter_notification_kit/src/data/datasources/mock_notification_remote_data_source.dart';
 
 import '../demo_notification_catalog.dart';
+import '../demo_snackbar.dart';
+import '../permission_controller.dart';
 import '../permission_copy.dart';
 import 'device_health_page.dart';
 import 'inbox_page.dart';
+
+/// Delay between tapping Schedule and the demo notification firing.
+const Duration kDemoScheduleDelay = Duration(seconds: 10);
 
 /// Debug screen that fires each of the 13 demo notification types.
 ///
@@ -20,6 +26,7 @@ class NotificationDemoPage extends StatefulWidget {
     super.key,
     required this.service,
     required this.repository,
+    this.cubit,
     this.mockRemote,
     this.capabilities,
     this.rollingScheduler,
@@ -30,6 +37,10 @@ class NotificationDemoPage extends StatefulWidget {
 
   /// Repository used for the unread count.
   final NotificationRepository repository;
+
+  /// Cubit that owns the inbox state; when wired, the home unread
+  /// counter rebuilds from cubit state instead of a page-local read.
+  final NotificationsCubit? cubit;
 
   /// Live mock remote that the fail-on-demand toggle flips.
   ///
@@ -47,12 +58,7 @@ class NotificationDemoPage extends StatefulWidget {
 }
 
 class _NotificationDemoPageState extends State<NotificationDemoPage> {
-  NotificationPermissionStatus? _permission;
-
-  /// True only when `requestPermission()` in this page returned
-  /// permanently denied. Passive reads never set this (D4-DETECT).
-  bool _permissionBlockedAfterRequest = false;
-  bool _permissionBusy = false;
+  late final NotificationPermissionController _permissionController;
   int _unreadCount = 0;
   final Map<String, int> _showCounters = <String, int>{};
   final Map<String, String> _currentIds = <String, String>{};
@@ -60,8 +66,24 @@ class _NotificationDemoPageState extends State<NotificationDemoPage> {
   @override
   void initState() {
     super.initState();
+    _permissionController = NotificationPermissionController(widget.service)
+      ..addListener(_syncPermissionState);
     _refreshPermission();
     _refreshUnreadCount();
+  }
+
+  void _syncPermissionState() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  @override
+  void dispose() {
+    _permissionController
+      ..removeListener(_syncPermissionState)
+      ..dispose();
+    super.dispose();
   }
 
   Future<void> _refreshUnreadCount() async {
@@ -101,52 +123,22 @@ class _NotificationDemoPageState extends State<NotificationDemoPage> {
   }
 
   Future<void> _refreshPermission() async {
-    try {
-      final status = await widget.service.permissionStatus();
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _permission = status;
-        if (status == NotificationPermissionStatus.granted) {
-          _permissionBlockedAfterRequest = false;
-        }
-      });
-    } catch (error) {
-      _showMessage('Could not read the notification permission.');
-    }
+    await _permissionController.refresh(
+      onError: (_) =>
+          _showMessage('Could not read the notification permission.'),
+    );
   }
 
   Future<void> _requestPermission() async {
-    setState(() => _permissionBusy = true);
-    try {
-      final status = await widget.service.requestPermission();
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _permission = status;
-        _permissionBlockedAfterRequest =
-            status == NotificationPermissionStatus.permanentlyDenied;
-      });
-    } catch (error) {
+    final succeeded = await _permissionController.request();
+    if (!succeeded) {
       _showMessage('Could not request the notification permission.');
-    } finally {
-      if (mounted) {
-        setState(() => _permissionBusy = false);
-      }
     }
   }
 
   Future<void> _openSettings() async {
-    try {
-      final opened = await widget.service.openNotificationSettings();
-      if (!opened) {
-        _showMessage('Could not open the notification settings.');
-        return;
-      }
-      await _refreshPermission();
-    } catch (error) {
+    final opened = await _permissionController.openSettings();
+    if (!opened) {
       _showMessage('Could not open the notification settings.');
     }
   }
@@ -191,11 +183,13 @@ class _NotificationDemoPageState extends State<NotificationDemoPage> {
             id: _currentId(spec),
             createdAt: DateTime.now(),
           ),
-          scheduledAt: DateTime.now().add(const Duration(seconds: 10)),
+          scheduledAt: DateTime.now().add(kDemoScheduleDelay),
           badgeNumber: badgeNumber,
         ),
       );
-      _showMessage('${spec.label} scheduled in 10 seconds.');
+      _showMessage(
+        '${spec.label} scheduled in ${kDemoScheduleDelay.inSeconds} seconds.',
+      );
     } on NotificationKitException catch (error) {
       _showMessage(error.message);
     } catch (error) {
@@ -225,6 +219,7 @@ class _NotificationDemoPageState extends State<NotificationDemoPage> {
     try {
       await widget.service.cancelAll();
       await widget.repository.clear();
+      await widget.cubit?.load();
       if (!mounted) {
         return;
       }
@@ -250,9 +245,7 @@ class _NotificationDemoPageState extends State<NotificationDemoPage> {
     if (!mounted) {
       return;
     }
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    context.showDemoSnackBar(message);
   }
 
   @override
@@ -324,10 +317,26 @@ class _NotificationDemoPageState extends State<NotificationDemoPage> {
                 style: theme.textTheme.bodyMedium,
               ),
               const SizedBox(height: 4),
-              Text(
-                'Unread notifications used for the iOS badge: $_unreadCount',
-                style: theme.textTheme.bodySmall,
-              ),
+              if (widget.cubit != null)
+                BlocBuilder<NotificationsCubit, NotificationsState>(
+                  bloc: widget.cubit,
+                  builder: (BuildContext context, NotificationsState state) {
+                    final count = state is NotificationsLoaded
+                        ? state.unreadCount
+                        : state is NotificationsEmpty
+                        ? 0
+                        : _unreadCount;
+                    return Text(
+                      'Unread notifications used for the iOS badge: $count',
+                      style: theme.textTheme.bodySmall,
+                    );
+                  },
+                )
+              else
+                Text(
+                  'Unread notifications used for the iOS badge: $_unreadCount',
+                  style: theme.textTheme.bodySmall,
+                ),
               const SizedBox(height: 16),
               _AudienceHeader(
                 title: 'Pharmacist types (10)',
@@ -370,10 +379,8 @@ class _NotificationDemoPageState extends State<NotificationDemoPage> {
   }
 
   Widget _buildPermissionCard(ThemeData theme) {
-    final status = _permission;
-    final blocked =
-        _permissionBlockedAfterRequest &&
-        status == NotificationPermissionStatus.permanentlyDenied;
+    final status = _permissionController.status;
+    final blocked = _permissionController.isBlocked;
     final headline = switch (status) {
       null => 'Checking notification permission',
       NotificationPermissionStatus.granted => 'Notifications are allowed',
@@ -419,7 +426,9 @@ class _NotificationDemoPageState extends State<NotificationDemoPage> {
               const SizedBox(height: 12),
               FilledButton.icon(
                 key: const Key('request-permission'),
-                onPressed: _permissionBusy ? null : _requestPermission,
+                onPressed: _permissionController.busy
+                    ? null
+                    : _requestPermission,
                 icon: const Icon(Icons.notifications_active_outlined),
                 label: const Text('Allow notifications'),
               ),
@@ -520,7 +529,9 @@ class _NotificationCard extends StatelessWidget {
                       ),
                       IconButton(
                         key: ValueKey<String>('schedule-${spec.type}'),
-                        tooltip: 'Schedule ${spec.label} in 10 seconds',
+                        tooltip:
+                            'Schedule ${spec.label} in '
+                            '${kDemoScheduleDelay.inSeconds} seconds',
                         onPressed: onSchedule,
                         icon: const Icon(Icons.schedule),
                       ),

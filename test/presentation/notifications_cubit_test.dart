@@ -172,6 +172,35 @@ void main() {
   );
 
   blocTest<NotificationsCubit, NotificationsState>(
+    'markAsRead derives the unread count from the updated list',
+    seed: () => NotificationsLoaded(
+      notifications: List<AppNotification>.unmodifiable(<AppNotification>[
+        buildNotification(id: '1'),
+        buildNotification(id: '2'),
+      ]),
+      unreadCount: 99,
+    ),
+    build: () {
+      when(() => markAsRead('1')).thenAnswer((_) async {});
+      return cubit;
+    },
+    act: (NotificationsCubit cubit) => cubit.markAsRead('1'),
+    expect: () => <Matcher>[
+      isA<NotificationsLoaded>()
+          .having(
+            (NotificationsLoaded state) => state.notifications.first.isRead,
+            'first read',
+            isTrue,
+          )
+          .having(
+            (NotificationsLoaded state) => state.unreadCount,
+            'unread derived from list',
+            1,
+          ),
+    ],
+  );
+
+  blocTest<NotificationsCubit, NotificationsState>(
     'markAsRead preserves the stale flag',
     build: () {
       when(() => getNotifications()).thenAnswer(

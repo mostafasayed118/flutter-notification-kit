@@ -34,6 +34,50 @@ void main() {
     );
   });
 
+  group('constructor retention validation', () {
+    test('rejects a non-positive cache item limit', () {
+      expect(
+        () => NotificationRepositoryImpl(
+          remote: remote,
+          local: local,
+          maxCachedItems: 0,
+        ),
+        throwsA(
+          isA<ArgumentError>().having(
+            (ArgumentError error) => error.name,
+            'name',
+            'maxCachedItems',
+          ),
+        ),
+      );
+      expect(
+        () => NotificationRepositoryImpl(
+          remote: remote,
+          local: local,
+          maxCachedItems: -3,
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('rejects a negative cache max age', () {
+      expect(
+        () => NotificationRepositoryImpl(
+          remote: remote,
+          local: local,
+          maxCacheAge: const Duration(days: -1),
+        ),
+        throwsA(
+          isA<ArgumentError>().having(
+            (ArgumentError error) => error.name,
+            'name',
+            'maxCacheAge',
+          ),
+        ),
+      );
+    });
+  });
+
   group('getNotifications', () {
     test('returns remote data and caches it when the cache is empty', () async {
       final remoteItems = <AppNotification>[

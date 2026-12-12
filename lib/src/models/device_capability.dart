@@ -117,6 +117,7 @@ class DeviceHealthSnapshot extends Equatable {
     required this.exactAlarmsAllowed,
     required this.exactAlarmFallbackUsed,
     required this.deepLinkAttempts,
+    this.schedulingEnabled = true,
   });
 
   /// Detected brand family (see [detectDeviceBrand]).
@@ -157,6 +158,14 @@ class DeviceHealthSnapshot extends Equatable {
   /// one is made).
   final List<OemDeepLinkAttempt> deepLinkAttempts;
 
+  /// Whether scheduling is enabled in the kit config.
+  ///
+  /// False means the host opted out (`schedulingEnabled: false`), which
+  /// is distinct from exact alarms being denied: [exactAlarmsAllowed]
+  /// reads false in both cases, so surfaces must use this field to say
+  /// scheduling is disabled instead of blaming permission.
+  final bool schedulingEnabled;
+
   @override
   List<Object?> get props => <Object?>[
     brand,
@@ -168,5 +177,6 @@ class DeviceHealthSnapshot extends Equatable {
     exactAlarmsAllowed,
     exactAlarmFallbackUsed,
     deepLinkAttempts,
+    schedulingEnabled,
   ];
 }

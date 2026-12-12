@@ -34,7 +34,7 @@ class AppNotification extends Equatable {
       throw const FormatException('AppNotification.type is required.');
     }
 
-    final createdAtRaw = json['createdAt'];
+    final createdAtRaw = json['createdAt'] ?? json['created_at'];
     if (createdAtRaw is! String) {
       throw const FormatException('AppNotification.createdAt is required.');
     }

@@ -14,6 +14,7 @@ void main() {
     expect(channel.playSound, isTrue);
     expect(channel.enableVibration, isTrue);
     expect(channel.showBadge, isTrue);
+    expect(channel.visibility, NotificationLockScreenVisibility.private);
   });
 
   test('supports value equality', () {

@@ -1,6 +1,6 @@
 # flutter_notification_kit
 
-Package version: 0.2.0.
+Package version: 0.4.0.
 
 Reusable local notification toolkit for Flutter apps. It wraps
 `flutter_local_notifications` behind one service interface, adds channel and
@@ -13,12 +13,12 @@ backend, and no network calls. Notification `type` is an application defined
 string, so each app keeps its own vocabulary.
 
 - Flutter >= 3.44
-- Dart ^3.12
+- Dart ^3.14.0
 - Android and iOS
 
 ## Compatibility notes
 
-- The bloc family is pinned to bloc 9.2.2, flutter_bloc 9.1.2, and bloc_test 10.0.1, because the newest releases require Dart 3.14 and the toolchain is Dart 3.13.4. Revisit the pin when Dart 3.14 lands.
+- The Dart and Flutter floors above are the ones in `pubspec.yaml`. The bloc family is pinned to bloc 9.2.2, flutter_bloc 9.1.2, and bloc_test 10.0.1.
 - http 1.6.0 appears in the resolved dependency graph as a transitive dependency through timezone 0.11.2. It is used only in timezone's browser.dart, a web-only path that is never compiled for Android or iOS. No package code imports http, and the package makes no network calls on the shipped mobile targets.
 
 ## Install
@@ -70,7 +70,6 @@ const config = NotificationKitConfig(
     'order_confirmed': 'order_updates',
     'promotion': 'promotions',
   },
-  knownTypes: <String>{'order_confirmed', 'promotion'},
 );
 ```
 
@@ -81,8 +80,13 @@ to apply changed channel settings. During initialization the adapter compares
 existing Android channels with the configured ones and logs a warning through
 its `NotificationLogger` when a channel id already exists with different
 settings. `channelByType` picks a channel per notification type and falls
-back to `defaultChannelId`. `knownTypes` controls which types may open a
-link. Keep channel ids stable across releases because Android treats a new
+back to `defaultChannelId`. `knownTypes` is informational only: the kit
+never filters or drops notifications by it, and it does not gate link
+opening. Route allowlisting is the host router's job (see section 6).
+`NotificationChannelConfig.visibility` defaults to
+`NotificationLockScreenVisibility.private`, so lock screens redact
+notification content unless a channel explicitly opts into `public`.
+Keep channel ids stable across releases because Android treats a new
 id as a new user visible channel.
 
 `timeZoneName` must be an IANA name such as `Africa/Cairo`. `validate()` rejects
@@ -93,6 +97,8 @@ only while scheduling is enabled; see "Apps that never schedule" below.
 ### 2. Create and initialize the service
 
 ```dart
+import 'package:flutter_notification_kit/src/core/local_notification_service.dart';
+
 final LocalNotificationService service = FlutterLocalNotificationService(
   config: config,
 );
@@ -205,7 +211,9 @@ when the device is set to another zone. A time in the past throws
 iOS keeps at most 64 pending notifications per app. The kit enforces that
 limit with `NotificationSchedulePolicy` and throws
 `NotificationScheduleLimitException` before the platform drops notifications.
-The Android limit is a device concern and is not enforced by the policy.
+The policy also caps non-iOS pending alarms at 500
+(`NotificationSchedulePolicy.defaultMaxPendingAndroid`) and throws the same
+limit exception there.
 
 Android 14 and newer restrict exact alarms. Check and request the permission
 before scheduling when the reminder must fire at an exact time:
@@ -317,24 +325,24 @@ Notification payloads use one shape:
 {"route":"/orders/ORD-1042","arguments":{"orderId":"ORD-1042"}}
 ```
 
-Parse with `NotificationLink.tryParse`, or resolve through the type aware
-resolver:
+Parse with `NotificationLink.tryParse`, then let the host router allowlist
+the route before pushing anything:
 
 ```dart
-const resolver = NotificationLinkResolver(
-  knownTypes: <String>{'order_confirmed', 'promotion'},
-);
-
-final link = resolver.resolve(notification);
-if (link != null) {
-  navigatorKey.currentState?.pushNamed(link.route, arguments: link.arguments);
+final link = NotificationLink.tryParse(notification.payload);
+if (link != null && allowedRoutes.contains(link.route)) {
+  navigatorKey.currentState?.pushNamed(link.route, arguments: link);
 }
 ```
 
-A link is returned only when the type is in `knownTypes` and the payload holds
-a valid absolute route. An empty payload string means no link. Invalid JSON,
-a relative route, an unknown type, and a missing route all return null and log
-a warning, so the inbox can still render the notification without navigation.
+A link is returned only when the payload holds a valid strict absolute
+route. An empty payload string means no link. Invalid JSON, a relative
+route, a route with empty or parent (`..`) or dot (`.`) segments, a route
+with a query or fragment, and a missing route all return null and log a
+warning, so the inbox can still render the notification without navigation.
+Keep privileged internal screens (health checks, inbox shells, settings)
+out of the payload allowlist: payload routes are untrusted input, and only
+catalog routes the app intends to open from a notification belong there.
 
 Wire both entry points, the launch link and the runtime stream:
 
@@ -369,6 +377,9 @@ in memory and Hive CE local sources, use cases, and a Cubit. The application
 owns its backend and storage.
 
 ```dart
+import 'package:flutter_notification_kit/src/data/datasources/notification_local_data_source.dart';
+import 'package:flutter_notification_kit/src/data/notification_repository_impl.dart';
+
 final repository = NotificationRepositoryImpl(
   remote: yourRemoteDataSource,
   local: HiveNotificationLocalDataSource(box: notificationsBox),
@@ -486,6 +497,11 @@ a `StateError` ("Scheduling is disabled (schedulingEnabled is false).").
 `false` - that false means scheduling is turned off, not that the user denied
 permission - and `pendingNotificationIds()` returns an empty list. Showing
 notifications, the cached inbox, badges, and `cancelAll()` work as before.
+`DeviceHealthSnapshot.schedulingEnabled` and
+`NotificationRollingScheduler.scheduleUpcoming` also respect the flag:
+health surfaces can say scheduling is disabled instead of blaming
+permission, and `scheduleUpcoming` returns a skipped result (every
+in-window reminder counted beyond cap) instead of throwing.
 
 Because the app never schedules, its `AndroidManifest.xml` does not need the
 exact alarm permission or the scheduled notification receivers. Omit all of:

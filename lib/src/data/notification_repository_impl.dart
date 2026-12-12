@@ -8,6 +8,7 @@ import '../data/datasources/notification_remote_data_source.dart';
 import '../domain/notification_repository.dart';
 import '../models/app_notification.dart';
 import '../models/notification_fetch_result.dart';
+import '../models/notification_kit_config.dart';
 
 Future<void> _defaultRetryDelay(Duration duration) =>
     Future<void>.delayed(duration);
@@ -32,8 +33,8 @@ class NotificationRepositoryImpl implements NotificationRepository {
     Duration retryBaseDelay = const Duration(milliseconds: 500),
     Future<void> Function(Duration) retryDelay = _defaultRetryDelay,
     DateTime Function() now = _systemNow,
-    Duration maxCacheAge = const Duration(days: 30),
-    int maxCachedItems = 100,
+    Duration maxCacheAge = NotificationKitConfig.defaultCacheMaxAge,
+    int maxCachedItems = NotificationKitConfig.defaultCacheMaxItems,
   }) : _remote = remote,
        _local = local,
        _logger = logger,
@@ -41,8 +42,30 @@ class NotificationRepositoryImpl implements NotificationRepository {
        _retryBaseDelay = retryBaseDelay,
        _retryDelay = retryDelay,
        _now = now,
-       _maxCacheAge = maxCacheAge,
-       _maxCachedItems = maxCachedItems;
+       _maxCacheAge = _validateMaxCacheAge(maxCacheAge),
+       _maxCachedItems = _validateMaxCachedItems(maxCachedItems);
+
+  static Duration _validateMaxCacheAge(Duration value) {
+    if (value.isNegative) {
+      throw ArgumentError.value(
+        value,
+        'maxCacheAge',
+        'Cache max age must not be negative.',
+      );
+    }
+    return value;
+  }
+
+  static int _validateMaxCachedItems(int value) {
+    if (value < 1) {
+      throw ArgumentError.value(
+        value,
+        'maxCachedItems',
+        'Cache max items must be at least 1.',
+      );
+    }
+    return value;
+  }
 
   static const int _maxAttempts = 3;
 

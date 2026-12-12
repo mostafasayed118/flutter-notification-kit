@@ -21,6 +21,7 @@ Future<void> main() async {
   Hive.init(directory.path);
   final notificationsBox = await Hive.openBox<String>('notifications');
   final capabilityBox = await Hive.openBox<String>('device_capabilities');
+  final deliveryBox = await Hive.openBox<String>('reminder_deliveries');
 
   final now = DateTime.now();
   final seed = <AppNotification>[
@@ -39,13 +40,6 @@ Future<void> main() async {
     maxCachedItems: DemoNotificationCatalog.config.cacheMaxItems,
   );
 
-  // Prime the cache so the demo badge starts from the seeded unread count.
-  try {
-    await repository.getNotifications();
-  } catch (_) {
-    // The demo still runs when the first fetch fails.
-  }
-
   final notificationService = FlutterLocalNotificationService(
     config: DemoNotificationCatalog.config,
   );
@@ -62,6 +56,7 @@ Future<void> main() async {
       capabilities: capabilities,
       rollingScheduler: NotificationRollingScheduler(
         service: notificationService,
+        store: HiveReminderDeliveryStore(box: deliveryBox),
         onExactAlarmFallbackUsed: capabilities.recordExactAlarmFallbackUsed,
       ),
       enableInboxPullTriggers: true,
