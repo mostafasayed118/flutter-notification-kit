@@ -8,6 +8,9 @@ import 'package:flutter_notification_kit/flutter_notification_kit.dart';
 import 'package:flutter_notification_kit/src/core/notification_rolling_scheduler.dart';
 
 import '../demo_notification_catalog.dart';
+import '../demo_snackbar.dart';
+import '../permission_controller.dart';
+import '../permission_copy.dart';
 import 'brand_reliability_checklist_page.dart';
 
 /// Health-check screen for notification reliability (Phase 4).
@@ -54,22 +57,49 @@ class DeviceHealthPage extends StatefulWidget {
 }
 
 class _DeviceHealthPageState extends State<DeviceHealthPage> {
+  /// Reminders seeded by the demo top-up action.
+  static const int _topUpReminderCount = 3;
+
+  /// Days ahead for the intentionally beyond-window top-up reminder.
+  static const int _farReminderDays = 20;
+
   DeviceHealthSnapshot? _snapshot;
   String? _error;
   bool _loading = true;
   bool _busy = false;
 
-  /// True only when `requestPermission()` on this page returned
-  /// permanently denied. The passive snapshot never sets this, so the
-  /// tile stays neutral until the user actually asks (D4-DETECT).
-  bool _permissionBlockedAfterRequest = false;
+  /// Shared permission state (D4-DETECT): the passive snapshot never
+  /// sets the blocked flag, only an explicit request on this page does.
+  NotificationPermissionController? _permissionController;
   RollingWindowResult? _lastTopUp;
   List<ReminderDeliveryRecord> _missed = const <ReminderDeliveryRecord>[];
 
   @override
   void initState() {
     super.initState();
+    final service = widget.notificationService;
+    if (service != null) {
+      _permissionController = NotificationPermissionController(service)
+        ..addListener(_syncPermissionState);
+    }
     unawaited(_refresh());
+  }
+
+  void _syncPermissionState() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  @override
+  void dispose() {
+    final controller = _permissionController;
+    if (controller != null) {
+      controller
+        ..removeListener(_syncPermissionState)
+        ..dispose();
+    }
+    super.dispose();
   }
 
   Future<void> _refresh() async {
@@ -97,7 +127,7 @@ class _DeviceHealthPageState extends State<DeviceHealthPage> {
         _loading = false;
         if (snapshot.notificationPermission ==
             NotificationPermissionStatus.granted) {
-          _permissionBlockedAfterRequest = false;
+          _permissionController?.clearBlocked();
         }
       });
     } catch (error) {
@@ -142,22 +172,16 @@ class _DeviceHealthPageState extends State<DeviceHealthPage> {
   }
 
   Future<void> _enablePermission() async {
-    final service = widget.notificationService;
-    if (service == null) {
+    final controller = _permissionController;
+    if (controller == null) {
       return;
     }
     setState(() => _busy = true);
     try {
-      final status = await service.requestPermission();
-      if (!mounted) {
-        return;
+      final succeeded = await controller.request();
+      if (!succeeded) {
+        _showMessage('Could not enable notifications.');
       }
-      setState(
-        () => _permissionBlockedAfterRequest =
-            status == NotificationPermissionStatus.permanentlyDenied,
-      );
-    } catch (error) {
-      _showMessage('Could not enable notifications.');
     } finally {
       if (mounted) {
         setState(() => _busy = false);
@@ -167,15 +191,16 @@ class _DeviceHealthPageState extends State<DeviceHealthPage> {
   }
 
   Future<void> _openPermissionSettings() async {
-    final service = widget.notificationService;
-    if (service == null) {
+    final controller = _permissionController;
+    if (controller == null) {
       return;
     }
     setState(() => _busy = true);
     try {
-      await service.openNotificationSettings();
-    } catch (error) {
-      _showMessage('Could not open notification settings.');
+      final opened = await controller.openSettings();
+      if (!opened) {
+        _showMessage('Could not open notification settings.');
+      }
     } finally {
       if (mounted) {
         setState(() => _busy = false);
@@ -221,11 +246,13 @@ class _DeviceHealthPageState extends State<DeviceHealthPage> {
     try {
       final now = DateTime.now();
       final reminders = <ScheduledAppNotification>[
-        for (var index = 0; index < 3; index++)
+        for (var index = 0; index < _topUpReminderCount; index++)
           ScheduledAppNotification(
             notification: DemoNotificationCatalog.specs[index]
                 .toAppNotification(id: 'health-demo-$index', createdAt: now),
-            scheduledAt: now.add(Duration(days: index == 2 ? 20 : index + 1)),
+            scheduledAt: now.add(
+              Duration(days: index == 2 ? _farReminderDays : index + 1),
+            ),
           ),
       ];
       final result = await scheduler.scheduleUpcoming(
@@ -257,9 +284,7 @@ class _DeviceHealthPageState extends State<DeviceHealthPage> {
     if (!mounted) {
       return;
     }
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    context.showDemoSnackBar(message);
   }
 
   /// Guidance is gated on the live snapshot re-read (plus the detector),
@@ -267,7 +292,7 @@ class _DeviceHealthPageState extends State<DeviceHealthPage> {
   /// this true again on the next refresh.
   bool _needsGuidance(DeviceHealthSnapshot snapshot) =>
       snapshot.notificationPermission != NotificationPermissionStatus.granted ||
-      !snapshot.exactAlarmsAllowed ||
+      (snapshot.schedulingEnabled && !snapshot.exactAlarmsAllowed) ||
       snapshot.batteryOptimizationIgnored != true ||
       snapshot.exactAlarmFallbackUsed == true ||
       _missed.isNotEmpty;
@@ -290,11 +315,11 @@ class _DeviceHealthPageState extends State<DeviceHealthPage> {
   String _permissionLabel(NotificationPermissionStatus status) =>
       switch (status) {
         NotificationPermissionStatus.granted => 'Notifications allowed',
-        NotificationPermissionStatus.denied => 'Notifications not enabled',
+        NotificationPermissionStatus.denied => kDeniedPermissionCopy,
         NotificationPermissionStatus.permanentlyDenied =>
-          _permissionBlockedAfterRequest
-              ? 'Notifications blocked'
-              : 'Notifications not enabled',
+          (_permissionController?.blockedAfterRequest ?? false)
+              ? kPermanentlyDeniedPermissionCopy
+              : kDeniedPermissionCopy,
       };
 
   @override
@@ -355,7 +380,9 @@ class _DeviceHealthPageState extends State<DeviceHealthPage> {
           _tile(
             key: const Key('health-exact'),
             icon: Icons.alarm_outlined,
-            title: snapshot.exactAlarmsAllowed
+            title: !snapshot.schedulingEnabled
+                ? 'Scheduling disabled'
+                : snapshot.exactAlarmsAllowed
                 ? 'Exact alarms allowed'
                 : 'Exact alarms not allowed',
           ),
@@ -417,7 +444,8 @@ class _DeviceHealthPageState extends State<DeviceHealthPage> {
           if (widget.notificationService != null) ...<Widget>[
             if (snapshot.notificationPermission !=
                     NotificationPermissionStatus.granted &&
-                !_permissionBlockedAfterRequest) ...<Widget>[
+                !(_permissionController?.blockedAfterRequest ??
+                    false)) ...<Widget>[
               FilledButton.tonal(
                 key: const Key('health-enable-permission'),
                 onPressed: _busy ? null : _enablePermission,
@@ -425,7 +453,8 @@ class _DeviceHealthPageState extends State<DeviceHealthPage> {
               ),
               const SizedBox(height: 8),
             ],
-            if (_permissionBlockedAfterRequest) ...<Widget>[
+            if (_permissionController?.blockedAfterRequest ??
+                false) ...<Widget>[
               FilledButton.tonal(
                 key: const Key('health-open-permission'),
                 onPressed: _busy ? null : _openPermissionSettings,
@@ -433,12 +462,14 @@ class _DeviceHealthPageState extends State<DeviceHealthPage> {
               ),
               const SizedBox(height: 8),
             ],
-            FilledButton.tonal(
-              key: const Key('health-open-exact'),
-              onPressed: _busy ? null : _openExactSettings,
-              child: const Text('Exact alarms and reminders'),
-            ),
-            const SizedBox(height: 8),
+            if (snapshot.schedulingEnabled) ...<Widget>[
+              FilledButton.tonal(
+                key: const Key('health-open-exact'),
+                onPressed: _busy ? null : _openExactSettings,
+                child: const Text('Exact alarms and reminders'),
+              ),
+              const SizedBox(height: 8),
+            ],
           ],
           FilledButton.tonal(
             key: const Key('health-open-battery'),

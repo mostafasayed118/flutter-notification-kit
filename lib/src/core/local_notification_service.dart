@@ -18,6 +18,29 @@ import 'notification_logger.dart';
 import 'notification_schedule_policy.dart';
 import 'notification_schedule_time.dart';
 
+/// Links parsed from background notification taps.
+///
+/// The plugin invokes [notificationKitBackgroundNotificationTap] in a
+/// background isolate, so this controller lives at top level: service
+/// instances in the main isolate subscribe to it and forward parsed links
+/// onto their own [LocalNotificationService.links] stream.
+final StreamController<NotificationLink> _backgroundLinks =
+    StreamController<NotificationLink>.broadcast();
+
+/// Entry point for taps that arrive while the app is in the background.
+///
+/// Passed to the plugin as `onDidReceiveBackgroundNotificationResponse`
+/// during initialization. Parses the payload and forwards valid strict
+/// links onto the shared background stream; malformed payloads warn
+/// through the parser logger path and deliver nothing.
+@pragma('vm:entry-point')
+void notificationKitBackgroundNotificationTap(NotificationResponse response) {
+  final link = NotificationLink.tryParse(response.payload);
+  if (link != null) {
+    _backgroundLinks.add(link);
+  }
+}
+
 /// Platform independent seam over local notifications and their permission.
 ///
 /// Every plugin call of the kit lives in this library. Applications depend on
@@ -35,6 +58,14 @@ abstract interface class LocalNotificationService {
 
   /// Whether [initialize] completed successfully.
   bool get isInitialized;
+
+  /// Whether scheduling is enabled in the kit config.
+  ///
+  /// False means the host opted out with `schedulingEnabled: false`:
+  /// `schedule()` throws, exact-alarm helpers report false without
+  /// touching the platform, and health surfaces must say scheduling is
+  /// disabled rather than permission denied.
+  bool get schedulingEnabled;
 
   /// Emits links for notification taps that happen while the app is running.
   Stream<NotificationLink> get links;
@@ -128,7 +159,15 @@ class FlutterLocalNotificationService implements LocalNotificationService {
        _plugin = plugin ?? FlutterLocalNotificationsPlugin(),
        _logger = logger,
        _schedulePolicy = schedulePolicy ?? NotificationSchedulePolicy(),
-       _locationResolver = locationResolver;
+       _locationResolver = locationResolver {
+    _backgroundSubscription = _backgroundLinks.stream.listen((
+      NotificationLink link,
+    ) {
+      if (!_links.isClosed) {
+        _links.add(link);
+      }
+    });
+  }
 
   final NotificationKitConfig _config;
   final FlutterLocalNotificationsPlugin _plugin;
@@ -137,6 +176,7 @@ class FlutterLocalNotificationService implements LocalNotificationService {
   final tz.Location Function(String name) _locationResolver;
   final StreamController<NotificationLink> _links =
       StreamController<NotificationLink>.broadcast();
+  late final StreamSubscription<NotificationLink> _backgroundSubscription;
 
   tz.Location? _location;
   bool _initialized = false;
@@ -145,6 +185,9 @@ class FlutterLocalNotificationService implements LocalNotificationService {
 
   @override
   bool get isInitialized => _initialized;
+
+  @override
+  bool get schedulingEnabled => _config.schedulingEnabled;
 
   @override
   Stream<NotificationLink> get links => _links.stream;
@@ -188,6 +231,8 @@ class FlutterLocalNotificationService implements LocalNotificationService {
     final initialized = await _plugin.initialize(
       settings: settings,
       onDidReceiveNotificationResponse: _handleResponse,
+      onDidReceiveBackgroundNotificationResponse:
+          notificationKitBackgroundNotificationTap,
     );
     if (initialized != true) {
       throw const NotificationKitException(
@@ -379,6 +424,7 @@ class FlutterLocalNotificationService implements LocalNotificationService {
     }
     _disposed = true;
     _initialized = false;
+    await _backgroundSubscription.cancel();
     await _links.close();
   }
 
@@ -474,6 +520,9 @@ class FlutterLocalNotificationService implements LocalNotificationService {
             : RawResourceAndroidNotificationSound(soundName),
         enableVibration: channel.enableVibration,
         channelShowBadge: channel.showBadge,
+        visibility: NotificationVisibility.values.byName(
+          channel.visibility.name,
+        ),
       ),
       iOS: DarwinNotificationDetails(
         presentAlert: true,

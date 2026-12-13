@@ -8,6 +8,7 @@ import '../models/scheduled_app_notification.dart';
 import 'local_notification_service.dart';
 import 'notification_kit_exception.dart';
 import 'notification_logger.dart';
+import 'notification_schedule_policy.dart';
 
 /// One expected reminder and whether its firing was observed.
 ///
@@ -316,8 +317,11 @@ class NotificationRollingScheduler {
     }
   }
 
-  /// iOS rolling ceiling: margin under the hard 64 pending cap.
-  static const int iosMaxPending = 60;
+  /// iOS rolling ceiling: a margin of 4 under the policy hard cap
+  /// ([NotificationSchedulePolicy.defaultMaxPendingIOS]), so the two
+  /// limits can never drift apart silently.
+  static const int iosMaxPending =
+      NotificationSchedulePolicy.defaultMaxPendingIOS - 4;
 
   /// Rolling horizon in days (7-14).
   final int windowDays;
@@ -401,7 +405,12 @@ class NotificationRollingScheduler {
     }
 
     final available = cap - pendingIds.length;
-    final slots = available < 0 ? 0 : available;
+    // Scheduling opt-out: return a skipped result (every in-window
+    // candidate counts as beyond cap) instead of letting the disabled
+    // service StateError propagate out of the per-reminder loop.
+    final slots = !_service.schedulingEnabled
+        ? 0
+        : (available < 0 ? 0 : available);
     final toSchedule = candidates.take(slots).toList();
 
     var requireExact = true;

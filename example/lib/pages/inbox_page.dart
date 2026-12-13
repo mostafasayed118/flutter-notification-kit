@@ -1,9 +1,14 @@
+// ignore_for_file: implementation_imports
+
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_notification_kit/flutter_notification_kit.dart';
+import 'package:flutter_notification_kit/src/core/notification_rolling_scheduler.dart';
 
+import '../demo_snackbar.dart';
+import '../permission_controller.dart';
 import '../permission_copy.dart';
 
 /// Example inbox that reads notifications through the repository and cubit.
@@ -16,6 +21,7 @@ class InboxPage extends StatefulWidget {
     super.key,
     required this.cubit,
     required this.service,
+    this.rollingScheduler,
     this.onOpenLink,
   });
 
@@ -28,6 +34,10 @@ class InboxPage extends StatefulWidget {
   /// Local notification service used to cancel a notification.
   final LocalNotificationService service;
 
+  /// Rolling scheduler notified when an item is opened, so an expected
+  /// reminder stops reporting as missed. Optional in tests.
+  final NotificationRollingScheduler? rollingScheduler;
+
   /// Called with the parsed link when an item with a payload is tapped.
   final ValueChanged<NotificationLink>? onOpenLink;
 
@@ -36,81 +46,59 @@ class InboxPage extends StatefulWidget {
 }
 
 class _InboxPageState extends State<InboxPage> {
-  NotificationPermissionStatus? _permissionStatus;
-
-  /// True only when an explicit `requestPermission()` tap in this page
-  /// returned permanently denied. Passive reads never set this, so the
-  /// banner stays neutral until the user actually asks (D4-DETECT).
-  bool _permissionBlockedAfterRequest = false;
-  bool _permissionBusy = false;
+  late final NotificationPermissionController _permissionController;
 
   @override
   void initState() {
     super.initState();
+    _permissionController = NotificationPermissionController(widget.service)
+      ..addListener(_syncPermissionState);
     widget.cubit.load();
     unawaited(_refreshPermissionStatus());
   }
 
-  Future<void> _refreshPermissionStatus() async {
-    try {
-      final status = await widget.service.permissionStatus();
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _permissionStatus = status;
-        if (status == NotificationPermissionStatus.granted) {
-          _permissionBlockedAfterRequest = false;
-        }
-      });
-    } catch (_) {
-      // The banner is best-effort; the list still works without it.
+  void _syncPermissionState() {
+    if (mounted) {
+      setState(() {});
     }
   }
 
+  @override
+  void dispose() {
+    _permissionController
+      ..removeListener(_syncPermissionState)
+      ..dispose();
+    super.dispose();
+  }
+
+  Future<void> _refreshPermissionStatus() async {
+    // The banner is best-effort; the list still works without it.
+    await _permissionController.refresh();
+  }
+
   Future<void> _enableNotifications() async {
-    if (_permissionBusy) {
+    if (_permissionController.busy) {
       return;
     }
-    setState(() => _permissionBusy = true);
-    try {
-      final status = await widget.service.requestPermission();
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _permissionStatus = status;
-        _permissionBlockedAfterRequest =
-            status == NotificationPermissionStatus.permanentlyDenied;
-      });
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not enable notifications.')),
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _permissionBusy = false);
-      }
+    final succeeded = await _permissionController.request();
+    if (!succeeded && mounted) {
+      context.showDemoSnackBar('Could not enable notifications.');
     }
   }
 
   Future<void> _openNotificationSettings() async {
-    try {
-      await widget.service.openNotificationSettings();
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not open settings.')),
-        );
-      }
+    final opened = await _permissionController.openSettings();
+    if (!opened && mounted) {
+      context.showDemoSnackBar('Could not open settings.');
     }
-    await _refreshPermissionStatus();
   }
 
   Future<void> _open(AppNotification notification) async {
     await widget.cubit.markAsRead(notification.id);
+    if (!mounted) {
+      return;
+    }
+    await widget.rollingScheduler?.recordFired(notification.notificationId);
     if (!mounted) {
       return;
     }
@@ -121,7 +109,15 @@ class _InboxPageState extends State<InboxPage> {
   }
 
   Future<void> _cancel(AppNotification notification) async {
-    await widget.service.cancel(notification.notificationId);
+    try {
+      await widget.service.cancel(notification.notificationId);
+    } catch (_) {
+      if (mounted) {
+        context.showDemoSnackBar('Could not cancel notification.');
+      }
+      return;
+    }
+    await widget.cubit.load();
   }
 
   @override
@@ -140,9 +136,10 @@ class _InboxPageState extends State<InboxPage> {
         body: SafeArea(
           child: Column(
             children: <Widget>[
-              if (_permissionStatus != null &&
-                  _permissionStatus != NotificationPermissionStatus.granted)
-                _buildPermissionBanner(_permissionStatus!),
+              if (_permissionController.status != null &&
+                  _permissionController.status !=
+                      NotificationPermissionStatus.granted)
+                _buildPermissionBanner(_permissionController.status!),
               const Padding(
                 padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
                 child: Text(
@@ -199,9 +196,7 @@ class _InboxPageState extends State<InboxPage> {
   }
 
   Widget _buildPermissionBanner(NotificationPermissionStatus status) {
-    final blocked =
-        _permissionBlockedAfterRequest &&
-        status == NotificationPermissionStatus.permanentlyDenied;
+    final blocked = _permissionController.isBlocked;
     return Material(
       key: const Key('inbox-permission-banner'),
       color: Theme.of(context).colorScheme.errorContainer,
@@ -233,7 +228,9 @@ class _InboxPageState extends State<InboxPage> {
             else
               TextButton(
                 key: const Key('inbox-enable-notifications'),
-                onPressed: _permissionBusy ? null : _enableNotifications,
+                onPressed: _permissionController.busy
+                    ? null
+                    : _enableNotifications,
                 child: const Text('Allow notifications'),
               ),
           ],
@@ -299,11 +296,7 @@ class _InboxPageState extends State<InboxPage> {
                   key: ValueKey<String>('inbox-cancel-${notification.id}'),
                   tooltip: 'Cancel $displayTitle',
                   onPressed: () => _cancel(notification),
-                  icon: Icon(
-                    notification.isRead
-                        ? Icons.mark_email_read_outlined
-                        : Icons.mark_email_unread_outlined,
-                  ),
+                  icon: const Icon(Icons.cancel_outlined),
                 ),
               );
             },

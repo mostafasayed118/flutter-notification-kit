@@ -69,7 +69,10 @@ class HiveNotificationLocalDataSource implements NotificationLocalDataSource {
           }
           result.add(AppNotification.fromJson(Map<String, Object?>.from(item)));
         } catch (error) {
-          _logger.warning('Skipping corrupt cached notification.', error);
+          _logger.warning(
+            'Skipping corrupt cached notification.',
+            _redactedJsonError(error),
+          );
         }
       }
     } catch (error) {
@@ -98,10 +101,6 @@ class HiveNotificationLocalDataSource implements NotificationLocalDataSource {
 
   @override
   Future<void> markAsRead(String id) async {
-    final raw = _box.get(cacheKey);
-    if (raw == null) {
-      return;
-    }
     final notifications = await readAll();
     final index = notifications.indexWhere(
       (AppNotification item) => item.id == id,

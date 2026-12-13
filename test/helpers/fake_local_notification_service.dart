@@ -9,7 +9,10 @@ class FakeLocalNotificationService implements LocalNotificationService {
   FakeLocalNotificationService({
     this.permission = NotificationPermissionStatus.granted,
     this.exactAllowed = true,
+    this.schedulingEnabledValue = true,
   });
+
+  bool schedulingEnabledValue;
 
   NotificationPermissionStatus permission;
   bool exactAllowed;
@@ -27,6 +30,9 @@ class FakeLocalNotificationService implements LocalNotificationService {
 
   final StreamController<NotificationLink> _links =
       StreamController<NotificationLink>.broadcast();
+
+  @override
+  bool get schedulingEnabled => schedulingEnabledValue;
 
   @override
   bool get isInitialized => true;

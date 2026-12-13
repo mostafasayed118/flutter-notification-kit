@@ -21,6 +21,7 @@ class FakeLocalNotificationService implements LocalNotificationService {
   Object? initializeError;
   Object? showError;
   Object? scheduleError;
+  Object? cancelError;
 
   int initializeCalls = 0;
   int requestCalls = 0;
@@ -35,6 +36,11 @@ class FakeLocalNotificationService implements LocalNotificationService {
   List<ScheduledAppNotification> scheduled = <ScheduledAppNotification>[];
   List<bool> scheduleRequireExact = <bool>[];
   List<int> cancelled = <int>[];
+
+  bool schedulingEnabledValue = true;
+
+  @override
+  bool get schedulingEnabled => schedulingEnabledValue;
 
   @override
   bool get isInitialized => initialized;
@@ -86,6 +92,10 @@ class FakeLocalNotificationService implements LocalNotificationService {
 
   @override
   Future<void> cancel(int notificationId) async {
+    final error = cancelError;
+    if (error != null) {
+      throw error;
+    }
     cancelled.add(notificationId);
   }
 

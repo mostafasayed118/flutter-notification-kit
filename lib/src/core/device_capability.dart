@@ -168,7 +168,13 @@ class DefaultDeviceCapabilityService implements DeviceCapabilityService {
 
   @override
   Future<DeviceHealthSnapshot> snapshot() async {
-    final info = await _info();
+    // The four platform queries are independent: start them all, then
+    // await the results together instead of paying them sequentially.
+    final infoFuture = _info();
+    final permissionFuture = _notifications.permissionStatus();
+    final batteryFuture = _batteryOptimizationIgnored();
+    final exactFuture = _notifications.canScheduleExactNotifications();
+    final info = await infoFuture;
     return DeviceHealthSnapshot(
       brand: detectDeviceBrand(
         brand: info.brand,
@@ -177,11 +183,12 @@ class DefaultDeviceCapabilityService implements DeviceCapabilityService {
       manufacturer: info.manufacturer,
       model: info.model,
       sdkInt: info.sdkInt,
-      notificationPermission: await _notifications.permissionStatus(),
-      batteryOptimizationIgnored: await _batteryOptimizationIgnored(),
-      exactAlarmsAllowed: await _notifications.canScheduleExactNotifications(),
+      notificationPermission: await permissionFuture,
+      batteryOptimizationIgnored: await batteryFuture,
+      exactAlarmsAllowed: await exactFuture,
       exactAlarmFallbackUsed: _exactAlarmFallbackUsed,
       deepLinkAttempts: lastDeepLinkAttempts,
+      schedulingEnabled: _notifications.schedulingEnabled,
     );
   }
 
@@ -192,10 +199,28 @@ class DefaultDeviceCapabilityService implements DeviceCapabilityService {
       brand: info.brand,
       manufacturer: info.manufacturer,
     );
+    return _attemptSettings(
+      method: 'openReliabilitySettings',
+      arguments: <String, Object?>{'brand': brand.name},
+      fallbackStep: 'app_info',
+      fallbackTarget: 'android.settings.APPLICATION_DETAILS_SETTINGS',
+    );
+  }
+
+  /// Shared attempt runner for both settings entry points: invoke the
+  /// channel [method], record and log the returned attempts, and turn
+  /// an unavailable or failing channel into one synthesized failed
+  /// attempt describing [fallbackStep] and [fallbackTarget].
+  Future<List<OemDeepLinkAttempt>> _attemptSettings({
+    required String method,
+    required Map<String, Object?> arguments,
+    required String fallbackStep,
+    required String fallbackTarget,
+  }) async {
     try {
       final result = await _channel.invokeMapMethod<String, Object?>(
-        'openReliabilitySettings',
-        <String, Object?>{'brand': brand.name},
+        method,
+        arguments,
       );
       final attempts = _parseAttempts(result?['attempts']);
       _lastDeepLinkAttempts = attempts;
@@ -204,8 +229,8 @@ class DefaultDeviceCapabilityService implements DeviceCapabilityService {
     } on MissingPluginException {
       final attempts = <OemDeepLinkAttempt>[
         _synthesizedFailure(
-          step: 'app_info',
-          target: 'android.settings.APPLICATION_DETAILS_SETTINGS',
+          step: fallbackStep,
+          target: fallbackTarget,
           error: 'platform channel unavailable',
         ),
       ];
@@ -217,8 +242,8 @@ class DefaultDeviceCapabilityService implements DeviceCapabilityService {
     } on PlatformException catch (error) {
       final attempts = <OemDeepLinkAttempt>[
         _synthesizedFailure(
-          step: 'app_info',
-          target: 'android.settings.APPLICATION_DETAILS_SETTINGS',
+          step: fallbackStep,
+          target: fallbackTarget,
           error: error.message ?? error.code,
         ),
       ];
@@ -250,40 +275,15 @@ class DefaultDeviceCapabilityService implements DeviceCapabilityService {
       OemSettingsDestination.appInfo =>
         'android.settings.APPLICATION_DETAILS_SETTINGS',
     };
-    try {
-      final result = await _channel.invokeMapMethod<String, Object?>(
-        'openOemSettingsDestination',
-        <String, Object?>{'brand': brand.name, 'destination': destination.name},
-      );
-      final attempts = _parseAttempts(result?['attempts']);
-      _lastDeepLinkAttempts = attempts;
-      _logFailedAttempts(attempts);
-      return attempts;
-    } on MissingPluginException {
-      final attempts = <OemDeepLinkAttempt>[
-        _synthesizedFailure(
-          step: step,
-          target: target,
-          error: 'platform channel unavailable',
-        ),
-      ];
-      _lastDeepLinkAttempts = attempts;
-      _logger.warning(
-        'OEM settings channel unavailable; no settings page opened.',
-      );
-      return attempts;
-    } on PlatformException catch (error) {
-      final attempts = <OemDeepLinkAttempt>[
-        _synthesizedFailure(
-          step: step,
-          target: target,
-          error: error.message ?? error.code,
-        ),
-      ];
-      _lastDeepLinkAttempts = attempts;
-      _logger.warning('Reliability deep-link channel failed.', error);
-      return attempts;
-    }
+    return _attemptSettings(
+      method: 'openOemSettingsDestination',
+      arguments: <String, Object?>{
+        'brand': brand.name,
+        'destination': destination.name,
+      },
+      fallbackStep: step,
+      fallbackTarget: target,
+    );
   }
 
   OemDeepLinkAttempt _synthesizedFailure({

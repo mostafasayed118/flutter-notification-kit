@@ -129,6 +129,22 @@ void main() {
       expect(snapshot.exactAlarmsAllowed, isFalse);
       expect(snapshot.exactAlarmFallbackUsed, isNull);
       expect(snapshot.deepLinkAttempts, isEmpty);
+      expect(snapshot.schedulingEnabled, isTrue);
+    });
+
+    test('reports disabled scheduling explicitly in the snapshot', () async {
+      notifications.schedulingEnabledValue = false;
+      messenger.setMockMethodCallHandler(_oemChannel, (MethodCall call) async {
+        if (call.method == 'isIgnoringBatteryOptimizations') {
+          return true;
+        }
+        return null;
+      });
+      final service = build(provider: () async => _info());
+
+      final snapshot = await service.snapshot();
+
+      expect(snapshot.schedulingEnabled, isFalse);
     });
 
     test(

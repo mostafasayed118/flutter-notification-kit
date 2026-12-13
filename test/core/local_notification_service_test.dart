@@ -557,6 +557,18 @@ void main() {
       expect(arguments['title'], isNull);
     });
 
+    test('sends the configured lock-screen visibility on Android', () async {
+      await service.show(
+        buildNotification(id: 'visibility-default', type: 'orders'),
+      );
+
+      final arguments = _arguments(plugin.lastCall('show')!);
+      final details = _arguments(
+        MethodCall('platformSpecifics', arguments['platformSpecifics']),
+      );
+      expect(details['visibility'], NotificationVisibility.private.index);
+    });
+
     test('sends Darwin details, badge and sound on iOS', () async {
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
       FlutterLocalNotificationsPlatform.instance =
@@ -1034,6 +1046,23 @@ void main() {
       expect(link.route, '/orders/5');
     });
 
+    test('forwards background taps onto the links stream', () async {
+      await service.initialize();
+      final linkFuture = service.links.first;
+
+      notificationKitBackgroundNotificationTap(
+        NotificationResponse(
+          id: 7,
+          payload: '{"route":"/orders/7"}',
+          notificationResponseType:
+              NotificationResponseType.selectedNotification,
+        ),
+      );
+
+      final link = await linkFuture;
+      expect(link.route, '/orders/7');
+    });
+
     test('ignores taps with an invalid payload', () async {
       await service.initialize();
       var emitted = false;
@@ -1136,6 +1165,14 @@ void main() {
         locationResolver: locationResolver ?? tz.getLocation,
       );
     }
+
+    test('reports schedulingEnabled from the config', () async {
+      final disabled = buildDisabledService();
+      addTearDown(disabled.dispose);
+
+      expect(disabled.schedulingEnabled, isFalse);
+      expect(service.schedulingEnabled, isTrue);
+    });
 
     test('initializes without resolving a time zone', () async {
       var resolverCalls = 0;

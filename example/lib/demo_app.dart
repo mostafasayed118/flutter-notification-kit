@@ -138,8 +138,23 @@ class _NotificationKitDemoAppState extends State<NotificationKitDemoApp>
     if (navigator == null || _activeLink == link) {
       return;
     }
+    // Allowlist first: a payload link may only open the catalog routes.
+    // Privileged internal screens (device health, inbox shell, brand
+    // checklist) and unknown routes never open from a payload.
+    if (!DemoNotificationCatalog.routes.contains(link.route)) {
+      return;
+    }
     _activeLink = link;
     try {
+      final rawId = link.arguments['notificationId'];
+      final notificationId = switch (rawId) {
+        int value => value,
+        String value => stableNotificationId(value),
+        _ => null,
+      };
+      if (notificationId != null) {
+        await widget.rollingScheduler?.recordFired(notificationId);
+      }
       await navigator.pushNamed(link.route, arguments: link);
     } finally {
       if (_activeLink == link) {
@@ -176,6 +191,7 @@ class _NotificationKitDemoAppState extends State<NotificationKitDemoApp>
       home: NotificationDemoPage(
         service: widget.notificationService,
         repository: widget.repository,
+        cubit: _cubit,
         mockRemote: widget.mockRemote,
         capabilities: widget.capabilities,
         rollingScheduler: widget.rollingScheduler,
@@ -207,6 +223,7 @@ class _NotificationKitDemoAppState extends State<NotificationKitDemoApp>
             builder: (BuildContext context) => InboxPage(
               cubit: _cubit,
               service: widget.notificationService,
+              rollingScheduler: widget.rollingScheduler,
               onOpenLink: _openLink,
             ),
           );

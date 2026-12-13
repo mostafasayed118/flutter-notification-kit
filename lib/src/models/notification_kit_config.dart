@@ -13,9 +13,17 @@ class NotificationKitConfig extends Equatable {
     this.schedulingEnabled = true,
     this.channelByType = const <String, String>{},
     this.knownTypes = const <String>{},
-    this.cacheMaxAge = const Duration(days: 30),
-    this.cacheMaxItems = 100,
+    this.cacheMaxAge = NotificationKitConfig.defaultCacheMaxAge,
+    this.cacheMaxItems = NotificationKitConfig.defaultCacheMaxItems,
   });
+
+  /// Default cache retention age shared with the repository defaults, so
+  /// one named constant owns the policy in both places.
+  static const Duration defaultCacheMaxAge = Duration(days: 30);
+
+  /// Default maximum number of retained cached notifications, shared with
+  /// the repository defaults.
+  static const int defaultCacheMaxItems = 100;
 
   /// Drawable resource name used as the Android notification icon.
   final String androidIcon;

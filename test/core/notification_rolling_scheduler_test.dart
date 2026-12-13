@@ -331,6 +331,28 @@ void main() {
       );
     });
 
+    test('returns a skipped result when scheduling is disabled', () async {
+      final service = FakeLocalNotificationService()
+        ..schedulingEnabledValue = false
+        ..scheduleFailure = StateError(
+          'Scheduling is disabled (schedulingEnabled is false).',
+        );
+      final scheduler = _scheduler(service);
+
+      final result = await scheduler.scheduleUpcoming(
+        <ScheduledAppNotification>[
+          _reminder('one', _now.add(const Duration(days: 1))),
+          _reminder('two', _now.add(const Duration(days: 20))),
+        ],
+        isIOS: false,
+      );
+
+      expect(result.scheduled, isEmpty);
+      expect(result.skippedBeyondWindow, 1);
+      expect(result.skippedBeyondCap, 1);
+      expect(service.scheduleCalls, isEmpty);
+    });
+
     test(
       'reports missed reminders and stops after firing is recorded',
       () async {

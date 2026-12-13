@@ -13,6 +13,7 @@ class FakeDeviceCapabilityService implements DeviceCapabilityService {
     this.permission = NotificationPermissionStatus.granted,
     this.batteryIgnored = true,
     this.exactAllowed = true,
+    this.schedulingEnabled = true,
     bool? fallbackUsed,
   }) : recordedFallback = fallbackUsed;
 
@@ -23,6 +24,7 @@ class FakeDeviceCapabilityService implements DeviceCapabilityService {
   NotificationPermissionStatus permission;
   bool? batteryIgnored;
   bool exactAllowed;
+  bool schedulingEnabled;
 
   Object? snapshotError;
   Object? openError;
@@ -56,6 +58,7 @@ class FakeDeviceCapabilityService implements DeviceCapabilityService {
       exactAlarmsAllowed: exactAllowed,
       exactAlarmFallbackUsed: recordedFallback,
       deepLinkAttempts: List<OemDeepLinkAttempt>.of(attempts),
+      schedulingEnabled: schedulingEnabled,
     );
   }
 

@@ -14,10 +14,18 @@ class NotificationSchedulePolicy {
   /// [maxPendingIOS] defaults to the iOS limit of 64 pending notifications.
   /// Non-iOS platforms allow up to 500 pending alarms.
   /// Throws an [ArgumentError] when a limit is not positive.
-  NotificationSchedulePolicy({this.maxPendingIOS = 64})
-    : _maxPendingAndroid = 500 {
+  NotificationSchedulePolicy({
+    this.maxPendingIOS = NotificationSchedulePolicy.defaultMaxPendingIOS,
+  }) : _maxPendingAndroid =
+           NotificationSchedulePolicy.defaultMaxPendingAndroid {
     _requirePositive(maxPendingIOS, 'maxPendingIOS');
   }
+
+  /// Default iOS pending limit (platform maximum).
+  static const int defaultMaxPendingIOS = 64;
+
+  /// Default non-iOS pending limit.
+  static const int defaultMaxPendingAndroid = 500;
 
   /// Creates a policy with test-only limits.
   ///
@@ -26,8 +34,8 @@ class NotificationSchedulePolicy {
   /// part of the public API.
   @visibleForTesting
   NotificationSchedulePolicy.forTesting({
-    int maxPendingIOS = 64,
-    int maxPendingAndroid = 500,
+    int maxPendingIOS = NotificationSchedulePolicy.defaultMaxPendingIOS,
+    int maxPendingAndroid = NotificationSchedulePolicy.defaultMaxPendingAndroid,
   }) : maxPendingIOS = maxPendingIOS,
        _maxPendingAndroid = maxPendingAndroid {
     _requirePositive(maxPendingIOS, 'maxPendingIOS');

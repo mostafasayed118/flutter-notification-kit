@@ -113,6 +113,24 @@ void main() {
       expect(logger.warnings, hasLength(1));
     });
 
+    test('rejects routes with empty, parent, or query segments', () {
+      for (final route in <String>[
+        '//orders/42',
+        '/orders//42',
+        '/orders/../inbox',
+        '/orders/42?tab=history',
+        '/orders/42#frag',
+      ]) {
+        final logger = TestNotificationLogger();
+        expect(
+          NotificationLink.tryParse('{"route":"$route"}', logger: logger),
+          isNull,
+          reason: route,
+        );
+        expect(logger.warnings, hasLength(1), reason: route);
+      }
+    });
+
     test('keeps the link but warns when arguments are not a map', () {
       final logger = TestNotificationLogger();
       final link = NotificationLink.tryParse(
@@ -128,11 +146,11 @@ void main() {
   });
 
   test('supports value equality', () {
-    const first = NotificationLink(
+    final first = NotificationLink(
       route: '/orders/42',
       arguments: <String, Object?>{'tab': 'history'},
     );
-    const second = NotificationLink(
+    final second = NotificationLink(
       route: '/orders/42',
       arguments: <String, Object?>{'tab': 'history'},
     );
@@ -157,5 +175,21 @@ void main() {
     expect(first, sameArgumentsDifferentOrder);
     expect(first.hashCode, sameArgumentsDifferentOrder.hashCode);
     expect(first, isNot(differentArguments));
+  });
+
+  test('equality does not throw for non-encodable argument values', () {
+    final opaque = Object();
+    final first = NotificationLink(
+      route: '/orders/42',
+      arguments: <String, Object?>{'opaque': opaque},
+    );
+    final second = NotificationLink(
+      route: '/orders/42',
+      arguments: <String, Object?>{'opaque': opaque},
+    );
+
+    expect(() => first == second, returnsNormally);
+    expect(first, second);
+    expect(first.hashCode, second.hashCode);
   });
 }

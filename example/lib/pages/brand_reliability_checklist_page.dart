@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_notification_kit/flutter_notification_kit.dart';
 
 import '../brand_reliability_checklist.dart';
+import '../demo_snackbar.dart';
 
 /// Brand reliability checklist (Phase 4).
 ///
@@ -69,11 +70,7 @@ class _BrandReliabilityChecklistPageState
       setState(() => _lastAttempts = attempts);
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            const SnackBar(content: Text('Could not open settings.')),
-          );
+        context.showDemoSnackBar('Could not open settings.');
       }
     } finally {
       if (mounted) {
@@ -145,9 +142,7 @@ class _BrandReliabilityChecklistPageState
       unawaited(_open(entry, destination));
       return;
     }
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(reason)));
+    context.showDemoSnackBar(reason);
   }
 
   Widget _buildStep(ThemeData theme, BrandChecklistEntry entry, int index) {

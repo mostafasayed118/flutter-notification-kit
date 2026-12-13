@@ -166,6 +166,24 @@ void main() {
     expect(service.cancelled, <int>[buildItem('n1').notificationId]);
   });
 
+  testWidgets('shows a message when cancelling a notification fails', (
+    WidgetTester tester,
+  ) async {
+    repository.notifications = <AppNotification>[buildItem('n1')];
+    service.cancelError = Exception('platform busy');
+
+    await pumpInbox(tester);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey<String>('inbox-cancel-n1')));
+    await tester.pumpAndSettle();
+
+    expect(service.cancelled, isEmpty);
+    expect(find.text('Could not cancel notification.'), findsOneWidget);
+    expect(find.text('Title n1'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('shows a type based fallback when the title is empty', (
     WidgetTester tester,
   ) async {
